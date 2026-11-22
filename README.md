@@ -1,0 +1,101 @@
+# Lean Log
+
+**An offline-first gym tracker (PWA) that my friends and I use every day at the gym.** You log sets one-handed between reps, and it tracks your strength, body weight and cardio. A streak system with collectible cards keeps you showing up. Everything is stored on your own phone, with no account, no server and no tracking.
+
+**Live app:** https://healthx-fy99.netlify.app/ (open in Chrome on your phone → ⋮ → **Install app**)
+
+![Lean Log: Today, Progress and Profile screens](docs/screenshots/hero.png)
+
+> Screenshots use the built-in demo mode (Settings → Demo), which fills a separate database with 10 weeks of sample training.
+
+---
+
+## Why I built it
+
+Every gym app I tried either needed an account, showed ads, or took too many taps to log one set. I wanted something that opens instantly, works with no signal in the gym basement, and remembers what I lifted last time so I know what to beat. My friends started using it once they saw it, so every install keeps its own data on its own device.
+
+## Features
+
+- **Fast logging:** today's workout comes up automatically from the rotation. Each exercise shows what you lifted last time, so a set takes two taps. **Copy last** refills a whole exercise.
+- **Rotation that adapts:** a 6-day split (CS-A → BB-A → LT-A → CS-B → BB-B → LT-B). If you miss a day, the same workout waits for you instead of being skipped.
+- **Progress charts:** estimated 1RM and volume per lift, a 7-day weight average with weekly rate of change, steps, calories and HIIT, all as hand-drawn SVG charts.
+- **PR detection:** you get a badge when a session's best estimated 1RM beats every earlier session.
+- **Streaks and cards:** Bronze → Silver → Gold → Platinum → Diamond → Apex, unlocked by your best streak, so one missed day never takes a card away.
+- **Works offline and installs like an app,** with JSON backup/restore and a demo mode.
+
+Full screen-by-screen details: [docs/FEATURES.md](docs/FEATURES.md)
+
+| Today | Calendar | Progress | Plan | Profile |
+|---|---|---|---|---|
+| ![Today](docs/screenshots/today.png) | ![Calendar](docs/screenshots/calendar.png) | ![Progress](docs/screenshots/progress.png) | ![Plan](docs/screenshots/plan.png) | ![Profile](docs/screenshots/profile.png) |
+
+<p align="center"><img src="docs/screenshots/unlock.png" width="260" alt="Gold card unlock animation"></p>
+
+---
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| UI | React 18, TypeScript (strict, `noUncheckedIndexedAccess`, no `any`), Tailwind CSS 3 |
+| Build | Vite 5, `vite-plugin-pwa` (Workbox) |
+| Storage | IndexedDB via Dexie 4 |
+| Charts | Custom SVG, no chart library |
+| Tests | Vitest + `fake-indexeddb`: 49 tests across 4 suites |
+| Hosting | Netlify (static) |
+
+## Key engineering decisions
+
+**On-device storage instead of a backend.** A day of training is about 0.7 KB, so a full year comes to roughly 250–300 KB. That fits easily in IndexedDB. The whole log loads into memory at startup, and every edit is written to IndexedDB immediately, so screens never wait on storage. The downside is no cross-device sync, so I added JSON export/import and a **Protect** button that asks the browser not to evict the data.
+
+**Hand-drawn SVG charts instead of Recharts.** This keeps the bundle small (the full precache is about 500 KB including self-hosted fonts). It also lets the charts use the same design tokens as the rest of the UI. Every chart works with keyboard and touch and includes a screen-reader-only data table.
+
+**Hash routing** (`#/day/2026-11-09`) means deep links work on any static host without server rewrite rules.
+
+**Progress-based rotation.** The workout for a day isn't fixed to a date. A gym day you train keeps its workout permanently, a missed day doesn't advance the rotation, and **Skip** advances it on purpose (and can be undone). Future days are projected from today, so the Calendar and Plan screens always agree.
+
+**Sparse storage.** A day record only exists once something is entered, and it is deleted if you clear the day back to its defaults. Set rows you never touched aren't stored.
+
+**Demo mode is fully isolated.** It uses a separate IndexedDB database (`lean-log-demo`), so real data is never read or written while demo mode is on.
+
+### The math (`src/lib/calc.ts`, unit-tested)
+
+- **Estimated 1RM (Epley):** `w × (1 + r/30)`, where `r = 1` returns `w`
+- **Volume:** `Σ kg × reps` over logged, weighted sets
+- **Weight trend:** the 7-day moving average of weigh-ins (gaps aren't filled in)
+- **Weekly rate:** the least-squares slope over the last 21 days × 7. It needs at least 3 weigh-ins spread over 5+ days.
+- **Pace:** < 0.3 kg/week = slow, 0.3–1 = on pace, > 1 = fast (with a warning to watch your lifts)
+
+---
+
+## Run locally
+
+```bash
+git clone https://github.com/Drxquantam/LeanLog.git
+cd LeanLog
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests
+npm run build      # production build + service worker
+```
+
+## Project layout
+
+```
+src/lib/          types, date helpers, program (exercises, templates, rotation),
+                  calc (pure math + tests), db (Dexie), backup, sample data, store, router
+src/screens/      Today, Calendar, Progress, Plan, Profile, Settings
+src/components/   icons, UI primitives, SVG charts, rest timer
+scripts/          make-icons.mjs: generates PWA icons with no dependencies
+docs/             feature details and screenshots
+```
+
+## Roadmap
+
+- Optional sync between devices (backup to your own Google Drive)
+- Friend leaderboard for streaks
+- Custom split builder (the rotation is currently fixed to my 6-day split)
+
+---
+
+Built by **Dhruv Rai** · [GitHub](https://github.com/Drxquantam)
