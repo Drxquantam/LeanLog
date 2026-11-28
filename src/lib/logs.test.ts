@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayStatus, emptyLog, isEmptyLog, lastSession, nextWorkout, perWeek, isWorkoutDay } from './logs';
+import { SHIELDS_PER_MONTH, canShield, shieldsLeft, dayStatus, emptyLog, isEmptyLog, lastSession, nextWorkout, perWeek, isWorkoutDay } from './logs';
 import { makeBackup, parseBackup } from './backup';
 import { DEFAULT_SETTINGS, scheduledTemplate } from './program';
 import { generateSample } from './sample';
@@ -64,5 +64,27 @@ describe('backup', () => {
   });
   it('sample data never generates future days', () => {
     expect(generateSample('2026-11-13').every((l) => l.date < '2026-11-13')).toBe(true);
+  });
+});
+
+describe('streak shields', () => {
+  const shielded = (date: string) => ({ ...emptyLog(date), shield: true });
+  it('5 a month, counted per calendar month', () => {
+    const nov = ['2026-11-02', '2026-11-03', '2026-11-04'].map(shielded);
+    expect(shieldsLeft(nov, '2026-11-28')).toBe(SHIELDS_PER_MONTH - 3);
+    expect(shieldsLeft(nov, '2026-12-01')).toBe(SHIELDS_PER_MONTH);
+  });
+  it('training on a shielded day gives the shield back', () => {
+    const l = { ...shielded('2026-11-02'), done: true };
+    expect(shieldsLeft([l], '2026-11-28')).toBe(SHIELDS_PER_MONTH);
+  });
+  it('only on untrained gym days this month, not in the future', () => {
+    expect(canShield('2026-11-27', '2026-11-28', undefined)).toBe(true);
+    expect(canShield('2026-11-29', '2026-11-28', undefined)).toBe(false);
+    expect(canShield('2026-10-30', '2026-11-02', undefined)).toBe(false);
+    expect(canShield('2026-11-27', '2026-11-28', { ...emptyLog('2026-11-27'), done: true })).toBe(false);
+  });
+  it('shows as shielded, not missed', () => {
+    expect(dayStatus('2026-11-27', shielded('2026-11-27'), '2026-11-28')).toBe('shielded');
   });
 });

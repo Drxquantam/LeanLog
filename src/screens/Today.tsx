@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { HiitLog, LogDay, Machine, SetEntry, WalkLog } from '../lib/types';
+import type { HiitLog, LogDay, Machine, SetEntry, TemplateId, WalkLog } from '../lib/types';
 import { useStore } from '../lib/store';
-import { ROTATION, TEMPLATES, cardioLabel, carriedFrom, prescriptions, plannedSetCount, scheduledTemplate } from '../lib/program';
+import { ROTATION, TEMPLATES, cardioLabel, carriedFrom, isClosedDay, prescriptions, plannedSetCount, scheduledTemplate } from '../lib/program';
 import { WorkoutEditing, type EditTarget, type PickTarget } from './WorkoutEditing';
-import { dayVolume, fmtInt, isPR, loggedSetCount } from '../lib/calc';
-import { nextWorkout, sessionsFor } from '../lib/logs';
-import { diffDays, dowLong, fmtShort, fromKey, monthShort, weekdayMon } from '../lib/date';
+import { dayVolume, didTrain, fmtInt, isPR, loggedSetCount } from '../lib/calc';
+import { SHIELDS_PER_MONTH, canShield, nextWorkout, sessionsFor, shieldsLeft } from '../lib/logs';
+import { diffDays, dowLong, fmtShort, fromKey, monthShort } from '../lib/date';
 import { href, navigate } from '../lib/router';
 import { ExerciseBlock } from './ExerciseBlock';
 import { Icon } from '../components/Icon';
@@ -22,7 +22,7 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
   const tpl = TEMPLATES[tplId];
   const { main, abs } = prescriptions(tplId);
   const planned = plannedSetCount(tplId);
-  const trained = log.done || loggedSetCount(log) > 0;
+  const trained = didTrain(log);
   const carried = tplId !== 'REST' ? carriedFrom(date) : null;
   const nextInRotation = ROTATION[(ROTATION.indexOf(tplId) + 1) % ROTATION.length] ?? 'CS-A';
   const [edit, setEdit] = useState<EditTarget | null>(null);
@@ -78,8 +78,8 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
         <div className="mt-4 flex items-center gap-3">
           <span className={`display grid h-11 min-w-[52px] place-items-center rounded-xl px-2 text-[20px] font-bold ${tplId === 'REST' ? 'text-faint ring-1 ring-inset ring-line' : 'bg-accent/10 text-accent'}`}>{tpl.code}</span>
           <div className="min-w-0">
-            <div className="text-[17px] font-semibold leading-tight">{tplId === 'REST' ? (weekdayMon(date) === 1 ? 'Gym closed · rest day' : 'Rest day') : tpl.name}</div>
-            {tplId !== 'REST' && <div className="text-[12.5px] text-muted">{tpl.short} in your rotation</div>}
+            <div className="text-[17px] font-semibold leading-tight">{tplId === 'REST' ? (isClosedDay(date) ? 'Gym closed · rest day' : 'Rest day') : tpl.name}</div>
+            {tplId !== 'REST' && <div className="text-[12.5px] text-muted">{log.pick ? `${tpl.short} · your pick, the rotation carries on from here` : `${tpl.short} in your rotation`}</div>}
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -89,30 +89,7 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
         </div>
 
         {tplId !== 'REST' && !trained && date <= today && (
-          <div className="mt-4 rounded-2xl border border-line px-4 py-3">
-            {log.skipped ? (
-              <div className="flex items-center gap-3">
-                <div className="flex-1 text-[13.5px]">
-                  <div className="font-semibold">Skipped</div>
-                  <div className="text-muted">The rotation moved on to {TEMPLATES[nextInRotation].name}.</div>
-                </div>
-                <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => update((l) => ({ ...l, skipped: false }))}>Undo</button>
-              </div>
-            ) : (
-              <>
-                {carried && (
-                  <p className="mb-2 text-[13.5px]">
-                    <span className="font-semibold">You missed {tpl.short} on {fmtShort(carried)}.</span>{' '}
-                    <span className="text-muted">It’s waiting for you, so that body part still gets trained.</span>
-                  </p>
-                )}
-                <div className="flex items-center gap-3">
-                  <p className="flex-1 text-[12.5px] text-muted">Not doing {tpl.short}? Skip it and the rotation moves on to {TEMPLATES[nextInRotation].short}. Not training at all? Do nothing and it waits for you.</p>
-                  <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px] shrink-0" onClick={() => update((l) => ({ ...l, skipped: true }))}>Skip</button>
-                </div>
-              </>
-            )}
-          </div>
+          <DayChoices date={date} today={today} log={log} tplId={tplId} carried={carried} nextInRotation={nextInRotation} update={update} />
         )}
 
         {tplId !== 'REST' && !(log.skipped && !trained) && (
@@ -183,7 +160,7 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
 }
 
 function RestBlock({ date }: { date: string }) {
-  const tue = weekdayMon(date) === 1;
+  const tue = isClosedDay(date);
   return (
     <div className="mx-4 sm:mx-6 mt-6 rounded-2xl border border-line px-5 py-6">
       <Icon name="moon" size={22} className="text-muted" />
@@ -359,7 +336,7 @@ function DailyNumbers({ log, update }: { log: LogDay; update: (fn: (l: LogDay) =
 function UpNext({ date, byDate }: { date: string; byDate: Map<string, LogDay> }) {
   const next = nextWorkout(date, byDate);
   const todayTpl = byDate.get(date)?.templateId ?? scheduledTemplate(date);
-  const closed = weekdayMon(date) === 1 && todayTpl === 'REST';
+  const closed = isClosedDay(date) && todayTpl === 'REST';
   if (!next) return null;
   const t = TEMPLATES[next.templateId];
   const days = diffDays(date, next.date);
@@ -378,5 +355,130 @@ function UpNext({ date, byDate }: { date: string; byDate: Map<string, LogDay> })
         <Icon name="chevronRight" className="text-faint" />
       </a>
     </section>
+  );
+}
+
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Gym days in a row the current workout has been waiting (missed), counting back from `date`. */
+function missedRun(date: string): number {
+  let n = 0;
+  for (let d: string | null = carriedFrom(date); d; d = carriedFrom(d)) n++;
+  return n;
+}
+
+/**
+ * Choices for an untrained gym day (today or earlier): skip it, switch to a different workout,
+ * restart from Chest after a break, or use a Streak Shield.
+ */
+function DayChoices({ date, today, log, tplId, carried, nextInRotation, update }: {
+  date: string;
+  today: string;
+  log: LogDay;
+  tplId: TemplateId;
+  carried: string | null;
+  nextInRotation: TemplateId;
+  update: (fn: (l: LogDay) => LogDay) => void;
+}) {
+  const { logs } = useStore();
+  const [switching, setSwitching] = useState(false);
+  const left = shieldsLeft(logs, today);
+  const month = MONTHS_LONG[Number(today.slice(5, 7)) - 1] ?? '';
+  const shieldable = canShield(date, today, log);
+  const run = carried ? missedRun(date) : 0;
+  const tpl = TEMPLATES[tplId];
+  // Switching only changes which plan is shown; nothing is logged yet, so blank rows are dropped.
+  const choose = (id: TemplateId) => {
+    update((l) => ({ ...l, pick: id, skipped: false, ex: {} }));
+    setSwitching(false);
+  };
+
+  if (log.shield) {
+    return (
+      <div className="mt-4 flex items-center gap-3 rounded-2xl border border-steps/50 px-4 py-3">
+        <Icon name="shield" className="text-steps shrink-0" />
+        <div className="flex-1 text-[13.5px]">
+          <div className="font-semibold">Streak Shield used</div>
+          <div className="text-muted">Your streak is safe. {tpl.short} still waits for your next gym day.</div>
+        </div>
+        <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => update((l) => ({ ...l, shield: false }))}>Undo</button>
+      </div>
+    );
+  }
+
+  if (log.skipped) {
+    return (
+      <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
+        <div className="flex-1 text-[13.5px]">
+          <div className="font-semibold">Skipped</div>
+          <div className="text-muted">The rotation moved on to {TEMPLATES[nextInRotation].name}.</div>
+        </div>
+        <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => update((l) => ({ ...l, skipped: false }))}>Undo</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-line px-4 py-3">
+      {carried && (
+        <p className="mb-2 text-[13.5px]">
+          <span className="font-semibold">
+            {run > 1 ? `${tpl.short} has waited ${run} gym days.` : `You missed ${tpl.short} on ${fmtShort(carried)}.`}
+          </span>{' '}
+          <span className="text-muted">It’s waiting so that body part still gets trained.</span>
+        </p>
+      )}
+      {run > 1 && tplId !== 'CS-A' && (
+        <button type="button" className="btn-primary mb-3 w-full !min-h-[40px] text-[13.5px]" onClick={() => choose('CS-A')}>
+          Back after a break? Restart from Chest A
+        </button>
+      )}
+      <p className="text-[12.5px] text-muted">
+        Doing something else? <strong className="font-medium text-fg">Switch</strong> and the rotation carries on from it. Not doing {tpl.short}?{' '}
+        <strong className="font-medium text-fg">Skip</strong> moves on to {TEMPLATES[nextInRotation].short}. Not training at all? Do nothing and it waits for you.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" aria-expanded={switching} className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => setSwitching((v) => !v)}>
+          <Icon name="swap" size={16} /> Switch
+        </button>
+        <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => update((l) => ({ ...l, skipped: true }))}>Skip</button>
+        {shieldable && (
+          <button
+            type="button"
+            disabled={left === 0}
+            className="btn-outline !min-h-[40px] !px-3 text-[13.5px] disabled:opacity-50"
+            onClick={() => update((l) => ({ ...l, shield: true }))}
+          >
+            <Icon name="shield" size={16} className="text-steps" /> Shield · {left} left
+          </button>
+        )}
+      </div>
+      {shieldable && (
+        <p className="mt-2 text-[12px] text-faint">
+          {left === 0 ? `No Streak Shields left in ${month}. You get ${SHIELDS_PER_MONTH} new ones on the 1st.` : `A shield keeps your streak alive on a day you can’t train. ${SHIELDS_PER_MONTH} a month, they don’t carry over.`}
+        </p>
+      )}
+      {switching && (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {ROTATION.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === tplId}
+              onClick={() => (id === tplId ? setSwitching(false) : choose(id))}
+              className={`rounded-xl px-3 py-2.5 text-left text-[13px] transition-colors ${id === tplId ? 'bg-accent text-on-accent' : 'bg-raised hover:bg-raised/70'}`}
+            >
+              <span className="block font-semibold">{TEMPLATES[id].short}</span>
+              <span className={`block text-[12px] ${id === tplId ? '' : 'text-muted'}`}>{TEMPLATES[id].name}</span>
+            </button>
+          ))}
+          {log.pick && (
+            <button type="button" className="btn-quiet col-span-2 !min-h-[40px] text-[13px]" onClick={() => { update((l) => ({ ...l, pick: null, ex: {} })); setSwitching(false); }}>
+              Back to the rotation’s workout
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

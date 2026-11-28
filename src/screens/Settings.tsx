@@ -5,12 +5,18 @@ import { todayKey } from '../lib/date';
 import { href } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumField, Toggle } from '../components/ui';
+import { Setup } from '../components/Setup';
+import { DOW_NAMES } from '../lib/date';
+import { ROTATION, TEMPLATES, scheduledTemplate } from '../lib/program';
 
 export default function SettingsScreen() {
   const { logs, settings, demo, setDemo, replaceData, updateSettings } = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [pending, setPending] = useState<ReturnType<typeof parseBackup> | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const today = todayKey();
+  const todayTpl = scheduledTemplate(today);
 
   const doExport = () => {
     const blob = new Blob([JSON.stringify(makeBackup(logs, settings), null, 2)], { type: 'application/json' });
@@ -81,6 +87,23 @@ export default function SettingsScreen() {
               </label>
             ))}
           </div>
+        </section>
+
+        <section aria-labelledby="gym-h">
+          <h2 id="gym-h" className="eyebrow mb-2">Gym schedule</h2>
+          <button type="button" onClick={() => setScheduleOpen(true)} className="card flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-raised/40 min-h-[56px]">
+            <Icon name="calendar" className="text-muted" />
+            <span className="flex-1">
+              <span className="block text-[14.5px] font-medium">
+                {settings.offDays.length ? `Off on ${settings.offDays.map((d) => DOW_NAMES[d]).join(', ')}` : 'Open every day'}
+              </span>
+              <span className="block text-[12.5px] text-muted">
+                Today: {todayTpl === 'REST' ? 'rest' : TEMPLATES[todayTpl].name} · {ROTATION.length}-day rotation
+              </span>
+            </span>
+            <span className="text-[13px] font-medium text-accent">Change</span>
+          </button>
+          {scheduleOpen && <Setup today={today} onClose={() => setScheduleOpen(false)} />}
         </section>
 
         <section aria-labelledby="timer-h">

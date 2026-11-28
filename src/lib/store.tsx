@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { LogDay, Settings } from './types';
 import { DEMO_DB, REAL_DB, deleteDB, loadAll, openDB, readDemoFlag, replaceAll, saveLog, saveSettings, writeDemoFlag } from './db';
 import { emptyLog, isEmptyLog } from './logs';
-import { loggedSetCount } from './calc';
-import { DEFAULT_SETTINGS, allPrescriptions, anchorFrom, applyProgram, applyRotation, applySchedule, dateRotation, scheduledTemplate, type DayFacts } from './program';
+import { didTrain } from './calc';
+import { DEFAULT_SETTINGS, allPrescriptions, anchorFrom, cleanOffDays, applyProgram, applyRotation, applySchedule, dateRotation, scheduledTemplate, type DayFacts } from './program';
 import { generateSample } from './sample';
 import { addDays, todayKey } from './date';
 
@@ -48,7 +48,7 @@ const SCHEDULE_VERSION = 2;
 function reschedule(map: Map<string, LogDay>, today: string): Map<string, LogDay> {
   const facts = new Map<string, DayFacts>();
   for (const [d, l] of map) {
-    facts.set(d, { templateId: l.templateId, trained: l.templateId !== 'REST' && (l.done || loggedSetCount(l) > 0), skipped: l.skipped });
+    facts.set(d, { templateId: l.templateId, trained: didTrain(l), skipped: l.skipped, pick: l.pick });
   }
   applySchedule(facts, today);
   let changed = false;
@@ -70,13 +70,14 @@ function reschedule(map: Map<string, LogDay>, today: string): Map<string, LogDay
  */
 function prepare(logs: LogDay[], settings: Settings): { map: Map<string, LogDay>; settings: Settings; migrated: LogDay[] | null; settingsChanged: boolean } {
   const first = [...logs].map((l) => l.date).sort()[0];
-  const anchor = settings.rotationStart ?? anchorFrom(first ?? todayKey());
-  applyRotation(anchor);
+  const offDays = cleanOffDays(settings.offDays);
+  const anchor = settings.rotationStart ?? anchorFrom(first ?? todayKey(), offDays);
+  applyRotation(anchor, offDays, settings.startSlot);
   applyProgram(settings.program, settings.customExercises);
   const needsMigration = settings.scheduleVersion < SCHEDULE_VERSION;
-  const cleaned = logs.map((l) => ({ ...l, skipped: l.skipped === true, templateId: needsMigration ? dateRotation(l.date) : l.templateId }));
+  const cleaned = logs.map((l) => ({ ...l, skipped: l.skipped === true, pick: l.pick ?? null, shield: l.shield === true, templateId: needsMigration ? dateRotation(l.date) : l.templateId }));
   const map = reschedule(new Map(cleaned.map((l) => [l.date, l])), todayKey());
-  const next = { ...settings, rotationStart: anchor, scheduleVersion: SCHEDULE_VERSION };
+  const next = { ...settings, offDays, rotationStart: anchor, scheduleVersion: SCHEDULE_VERSION };
   return {
     map,
     settings: next,
@@ -105,8 +106,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         let data = await loadAll(db);
         if (dbName === DEMO_DB && data.logs.length === 0) {
-          const demoSettings = { ...DEFAULT_SETTINGS, rotationStart: anchorFrom(addDays(todayKey(), -70)) };
-          applyRotation(demoSettings.rotationStart);
+          const demoSettings = { ...DEFAULT_SETTINGS, setupDone: true, rotationStart: anchorFrom(addDays(todayKey(), -70), DEFAULT_SETTINGS.offDays) };
+          applyRotation(demoSettings.rotationStart, demoSettings.offDays);
           const logs = generateSample(todayKey());
           await replaceAll(db, logs, demoSettings);
           data = { logs, settings: demoSettings };
@@ -157,7 +158,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
       applyProgram(next.program, next.customExercises);
-      applyRotation(next.rotationStart);
+      applyRotation(next.rotationStart, next.offDays, next.startSlot);
       const m = reschedule(mapRef.current, todayKey());
       mapRef.current = m;
       setMap(m);

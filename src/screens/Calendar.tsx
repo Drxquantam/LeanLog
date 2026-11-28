@@ -9,7 +9,7 @@ import { href } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { ScreenTitle, Sheet } from '../components/ui';
 
-const STATUS_LABEL: Record<DayStatus, string> = { done: 'Done', partial: 'Partial', planned: 'Planned', missed: 'Missed', skipped: 'Skipped', rest: 'Rest' };
+const STATUS_LABEL: Record<DayStatus, string> = { done: 'Done', partial: 'Partial', planned: 'Planned', missed: 'Missed', skipped: 'Skipped', shielded: 'Shielded', rest: 'Rest' };
 
 export default function CalendarScreen({ today }: { today: string }) {
   const { byDate, settings } = useStore();
@@ -100,6 +100,7 @@ function tagClass(s: DayStatus): string {
     case 'planned': return 'text-muted ring-1 ring-inset ring-line';
     case 'missed': return 'text-faint line-through decoration-1';
     case 'skipped': return 'text-faint border border-dashed border-line';
+    case 'shielded': return 'text-steps ring-1 ring-inset ring-steps/60';
     case 'rest': return 'text-faint';
   }
 }
@@ -134,7 +135,7 @@ function DayCell({ date, log, today, inMonth, stepsGoal, onOpen }: { date: strin
 
 function Legend() {
   const items: { s: DayStatus; label: string }[] = [
-    { s: 'done', label: 'Done' }, { s: 'partial', label: 'Partial' }, { s: 'planned', label: 'Planned' }, { s: 'missed', label: 'Missed' }, { s: 'skipped', label: 'Skipped' },
+    { s: 'done', label: 'Done' }, { s: 'partial', label: 'Partial' }, { s: 'planned', label: 'Planned' }, { s: 'missed', label: 'Missed' }, { s: 'skipped', label: 'Skipped' }, { s: 'shielded', label: 'Shielded' },
   ];
   return (
     <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[12px] text-muted" aria-label="Legend">

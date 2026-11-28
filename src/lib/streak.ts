@@ -35,6 +35,7 @@ export function streakStats(byDate: Map<string, LogDay>, today: string): StreakS
     }
     const tpl = log?.templateId ?? scheduledTemplate(d);
     if (tpl === 'REST') continue; // gym closed or planned rest: never breaks the streak
+    if (log?.shield) continue; // Streak Shield: the run survives, but the day doesn't add to it
     if (d === today) continue; // still time to train today
     run = 0;
   }

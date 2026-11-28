@@ -43,7 +43,10 @@ export function mergeSettings(s: Partial<Settings> | undefined): Settings {
 
 export async function loadAll(db: LeanLogDB): Promise<{ logs: LogDay[]; settings: Settings }> {
   const [logs, kv] = await Promise.all([db.logs.toArray(), db.kv.get('settings')]);
-  return { logs, settings: mergeSettings(kv?.value) };
+  const settings = mergeSettings(kv?.value);
+  // Data saved before the first-run setup existed: anyone who has logged something is already set up.
+  if (kv?.value?.setupDone === undefined) settings.setupDone = logs.length > 0;
+  return { logs, settings };
 }
 
 export async function saveLog(db: LeanLogDB, log: LogDay | null, date: string): Promise<void> {

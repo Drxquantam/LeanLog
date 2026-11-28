@@ -112,29 +112,50 @@ export const TEMPLATE_ORDER: TemplateId[] = ['CS-A', 'BB-A', 'LT-A', 'CS-B', 'BB
 
 
 /* ---- Rotation ----
- * Workouts rotate CS-A → BB-A → LT-A → CS-B → BB-B → LT-B on every gym day; Tuesday is always closed.
- * The rotation is anchored so that `anchor` is a CS-A day. The default anchor (Monday 1 Jan 2024)
- * reproduces the original Monday-first week; the app sets the real anchor to the first workout day. */
+ * Workouts rotate CS-A → BB-A → LT-A → CS-B → BB-B → LT-B on every gym day. The gym's weekly off days
+ * (Tuesday by default) are always rest. The rotation is anchored so that `anchor` gets ROTATION[startSlot];
+ * the default anchor (Monday 1 Jan 2024, slot 0) reproduces the original Monday-first week. */
 export const ROTATION: TemplateId[] = ['CS-A', 'BB-A', 'LT-A', 'CS-B', 'BB-B', 'LT-B'];
 const EPOCH = '2024-01-01'; // a Monday
+export const DEFAULT_OFF_DAYS = [1]; // Tuesday
 let rotationAnchor = EPOCH;
+let rotationSlot = 0;
+let offDays = new Set<number>(DEFAULT_OFF_DAYS);
 let schedule: { today: string; slots: Map<string, number>; futureStart: number } | null = null;
 
-/** Counts gym days (every day except Tuesday) since EPOCH. */
+/** Counts gym days (every day except the off days) since EPOCH. */
 function gymDayIndex(dateKey: string): number {
   const days = diffDays(EPOCH, dateKey);
   const week = Math.floor(days / 7);
   const wd = weekdayMon(dateKey);
-  return week * 6 + (wd === 0 ? 0 : wd - 1);
+  let before = 0;
+  for (let i = 0; i < wd; i++) if (!offDays.has(i)) before++;
+  return week * (7 - offDays.size) + before;
 }
 
 export function isClosedDay(dateKey: string): boolean {
-  return weekdayMon(dateKey) === 1;
+  return offDays.has(weekdayMon(dateKey));
 }
 
-/** Use `anchor` (a non-Tuesday) as a CS-A day. Pass null to restore the default week. */
-export function applyRotation(anchor: string | null | undefined): void {
+/** The gym's weekly off days, 0 = Monday … 6 = Sunday. */
+export function gymOffDays(): number[] {
+  return [...offDays].sort((a, b) => a - b);
+}
+
+/** Keep only valid weekdays, at least one gym day a week. */
+export function cleanOffDays(days: readonly number[] | undefined): number[] {
+  const set = [...new Set((days ?? DEFAULT_OFF_DAYS).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
+  return set.length >= 7 ? DEFAULT_OFF_DAYS : set;
+}
+
+/**
+ * Anchor the rotation: `anchor` (a gym day) gets ROTATION[startSlot], and `off` are the gym's closed
+ * weekdays. Pass a null anchor to restore the default week.
+ */
+export function applyRotation(anchor: string | null | undefined, off: readonly number[] = DEFAULT_OFF_DAYS, startSlot = 0): void {
+  offDays = new Set(cleanOffDays(off));
   rotationAnchor = anchor && !isClosedDay(anchor) ? anchor : EPOCH;
+  rotationSlot = anchor ? mod(Math.trunc(startSlot), ROTATION.length) : 0;
   schedule = null;
 }
 
@@ -143,17 +164,20 @@ export function rotationStartDate(): string {
   return rotationAnchor;
 }
 
-/** First valid rotation anchor on or after a date (skips Tuesday). */
-export function anchorFrom(dateKey: string): string {
-  return isClosedDay(dateKey) ? addDays(dateKey, 1) : dateKey;
+/** First valid rotation anchor on or after a date (skips the gym's off days). */
+export function anchorFrom(dateKey: string, off: readonly number[] = [...offDays]): string {
+  const closed = new Set(cleanOffDays(off));
+  let d = dateKey;
+  for (let i = 0; i < 7 && closed.has(weekdayMon(d)); i++) d = addDays(d, 1);
+  return d;
 }
 
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
-/** Pure date-based rotation: the anchor is CS-A and every gym day moves one step. */
+/** Pure date-based rotation: the anchor gets the start slot and every gym day moves one step. */
 export function dateRotation(dateKey: string): TemplateId {
   if (isClosedDay(dateKey)) return 'REST';
-  return ROTATION[mod(gymDayIndex(dateKey) - gymDayIndex(rotationAnchor), ROTATION.length)] ?? 'CS-A';
+  return ROTATION[mod(rotationSlot + gymDayIndex(dateKey) - gymDayIndex(rotationAnchor), ROTATION.length)] ?? 'CS-A';
 }
 
 /** What happened on a day, as far as the rotation cares. */
@@ -161,6 +185,15 @@ export interface DayFacts {
   templateId: TemplateId;
   trained: boolean;
   skipped: boolean;
+  /** The user chose this workout for the day; the rotation continues from it. */
+  pick?: TemplateId | null;
+}
+
+/** Rotation slot a day is pinned to: a chosen workout, else the workout a trained day was labelled with. */
+function pinnedSlot(f: DayFacts | undefined): number {
+  if (!f) return -1;
+  if (f.pick && ROTATION.includes(f.pick)) return ROTATION.indexOf(f.pick);
+  return f.trained ? ROTATION.indexOf(f.templateId) : -1;
 }
 
 /*
@@ -173,13 +206,18 @@ export interface DayFacts {
 
 export function applySchedule(days: Map<string, DayFacts>, today: string): void {
   const slots = new Map<string, number>();
-  let slot = 0;
+  let slot = rotationSlot;
   let consumedToday = false;
+  // Workouts trained before the rotation started (e.g. before a restart) keep their label.
+  for (const [d, f] of days) {
+    const pinned = pinnedSlot(f);
+    if (d < rotationAnchor && pinned >= 0) slots.set(d, pinned);
+  }
   if (rotationAnchor <= today) {
     for (let d = rotationAnchor; d <= today; d = addDays(d, 1)) {
       if (isClosedDay(d)) continue;
       const f = days.get(d);
-      const frozen = f?.trained ? ROTATION.indexOf(f.templateId) : -1;
+      const frozen = pinnedSlot(f);
       if (frozen >= 0) slot = frozen;
       slots.set(d, mod(slot, ROTATION.length));
       if (f && (f.trained || f.skipped)) {
@@ -194,7 +232,11 @@ export function applySchedule(days: Map<string, DayFacts>, today: string): void 
 
 export function scheduledTemplate(dateKey: string): TemplateId {
   if (isClosedDay(dateKey)) return 'REST';
-  if (!schedule || dateKey < rotationAnchor) return dateRotation(dateKey);
+  if (!schedule) return dateRotation(dateKey);
+  if (dateKey < rotationAnchor) {
+    const kept = schedule.slots.get(dateKey);
+    return kept === undefined ? dateRotation(dateKey) : ROTATION[kept] ?? 'CS-A';
+  }
   if (dateKey <= schedule.today) return ROTATION[schedule.slots.get(dateKey) ?? 0] ?? 'CS-A';
   // Gym days strictly after today up to this date, each assumed trained.
   const ahead = gymDayIndex(dateKey) - gymDayIndex(schedule.today);
@@ -287,4 +329,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customExercises: {},
   rotationStart: null,
   scheduleVersion: 0,
+  offDays: DEFAULT_OFF_DAYS,
+  startSlot: 0,
+  setupDone: false,
 };

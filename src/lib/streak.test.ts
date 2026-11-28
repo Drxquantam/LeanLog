@@ -24,6 +24,14 @@ describe('streakStats', () => {
     expect(s.best).toBe(2);
     expect(s.total).toBe(3);
   });
+  it('a Streak Shield keeps the run alive without adding to it', () => {
+    const logs = [trained('2026-11-09'), trained('2026-11-11'), { ...emptyLog('2026-11-12'), shield: true }, trained('2026-11-13')];
+    expect(streakStats(map(logs), '2026-11-13')).toMatchObject({ current: 3, best: 3, total: 3 });
+  });
+  it('a set with only a weight still counts as a workout', () => {
+    const w = { ...emptyLog('2026-11-09'), ex: { 'flat-db-press': [{ w: 20, r: null }] } };
+    expect(streakStats(map([w]), '2026-11-09').trainedToday).toBe(true);
+  });
   it('a planned rest swap does not break the streak', () => {
     const logs = [trained('2026-11-09'), { ...emptyLog('2026-11-11'), templateId: 'REST' as const }, trained('2026-11-12')];
     expect(streakStats(map(logs), '2026-11-12').current).toBe(2);

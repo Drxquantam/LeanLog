@@ -46,7 +46,7 @@ export const QUOTES: readonly string[] = [
   'The streak doesn’t lie. Keep it honest.',
   'Champions are just people who kept logging.',
   'Be stronger than your strongest excuse.',
-  'Every Tuesday rest is earned by six days of work.',
+  'Every rest day is earned by the days of work before it.',
   'Pain of discipline weighs ounces. Pain of regret weighs tons.',
   'Lean is not luck. It’s logged.',
   'Stay hungry, stay lean, stay consistent.',

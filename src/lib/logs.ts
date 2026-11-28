@@ -1,7 +1,7 @@
 /** Pure helpers over LogDay records. */
 import type { LogDay, SetEntry, TemplateId } from './types';
 import { addDays, startOfWeek } from './date';
-import { isLogged, loggedSetCount } from './calc';
+import { didTrain, isLogged } from './calc';
 import { rotationStartDate, scheduledTemplate } from './program';
 
 export function emptyLog(date: string, templateId: TemplateId = scheduledTemplate(date)): LogDay {
@@ -10,6 +10,8 @@ export function emptyLog(date: string, templateId: TemplateId = scheduledTemplat
     templateId,
     done: false,
     skipped: false,
+    pick: null,
+    shield: false,
     ex: {},
     hiit: { done: false, min: null, rounds: null, rpe: null, machine: null },
     walk: { done: false, min: null, incline: null },
@@ -27,6 +29,8 @@ export function isEmptyLog(l: LogDay): boolean {
     Object.keys(l.ex).length === 0 &&
     !l.done &&
     !l.skipped &&
+    l.pick === null &&
+    !l.shield &&
     l.templateId === scheduledTemplate(l.date) &&
     !l.hiit.done && l.hiit.min === null && l.hiit.rounds === null && l.hiit.rpe === null && l.hiit.machine === null &&
     !l.walk.done && l.walk.min === null && l.walk.incline === null &&
@@ -58,14 +62,14 @@ export function lastSession(logs: LogDay[], exerciseId: string, before: string):
   return s[s.length - 1] ?? null;
 }
 
-export type DayStatus = 'done' | 'partial' | 'planned' | 'missed' | 'skipped' | 'rest';
+export type DayStatus = 'done' | 'partial' | 'planned' | 'missed' | 'skipped' | 'shielded' | 'rest';
 
 export function dayStatus(date: string, log: LogDay | undefined, today: string): DayStatus {
   const tpl = log?.templateId ?? scheduledTemplate(date);
-  const sets = loggedSetCount(log);
   if (log?.done) return 'done';
   if (tpl === 'REST') return 'rest';
-  if (sets > 0) return 'partial';
+  if (didTrain(log)) return 'partial';
+  if (log?.shield) return 'shielded';
   if (log?.skipped) return 'skipped';
   if (date >= today) return 'planned';
   if (!log && date < rotationStartDate()) return 'rest'; // before you started: not a miss
@@ -74,7 +78,29 @@ export function dayStatus(date: string, log: LogDay | undefined, today: string):
 
 /** A day counts as a workout once it has logged sets or was finished. */
 export function isWorkoutDay(l: LogDay): boolean {
-  return l.templateId !== 'REST' && (l.done || loggedSetCount(l) > 0);
+  return didTrain(l);
+}
+
+/* ---- Streak Shields ----
+ * 5 per calendar month. A shield turns a missed gym day into one that doesn't break the streak.
+ * Unused shields don't carry over: each month starts with 5 again. */
+export const SHIELDS_PER_MONTH = 5;
+
+/** Shields used in the month of `date` (only days still missed count; training that day frees it). */
+export function shieldsUsed(logs: Iterable<LogDay>, date: string): number {
+  const month = date.slice(0, 7);
+  let n = 0;
+  for (const l of logs) if (l.shield && l.date.startsWith(month) && !didTrain(l)) n++;
+  return n;
+}
+
+export function shieldsLeft(logs: Iterable<LogDay>, date: string): number {
+  return Math.max(0, SHIELDS_PER_MONTH - shieldsUsed(logs, date));
+}
+
+/** A shield can go on an untrained gym day, today or earlier, in the current month. */
+export function canShield(date: string, today: string, log: LogDay | undefined): boolean {
+  return date <= today && date.slice(0, 7) === today.slice(0, 7) && (log?.templateId ?? scheduledTemplate(date)) !== 'REST' && !didTrain(log);
 }
 
 export interface WeekCount {

@@ -7,6 +7,7 @@ import { tierIndex, type TierId } from './lib/streak';
 import { LevelUp } from './components/LevelUp';
 import { useBadgeClearance } from './lib/useBadgeClearance';
 import { DesktopSidebar, MobileDrawer, MobileTopBar } from './components/Sidebar';
+import { Setup } from './components/Setup';
 
 const CalendarScreen = lazy(() => import('./screens/Calendar'));
 const ProgressScreen = lazy(() => import('./screens/Progress'));
@@ -101,7 +102,8 @@ export default function App() {
       </div>
 
       <MobileDrawer open={drawer} onClose={closeDrawer} route={route} who={who} />
-      {levelUp && (
+      {ready && !demo && !settings.setupDone && <Setup today={today} />}
+      {levelUp && settings.setupDone && (
         <LevelUp tier={card.tier} stats={{ current: card.current, best: card.best, total: card.total, since: card.since, week: card.week }} name={settings.name} onClose={closeLevelUp} />
       )}
     </div>

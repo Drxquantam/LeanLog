@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Prescription } from '../lib/types';
-import { ROTATION, TEMPLATES, cardioLabel, exerciseName, isCustomized, plannedSetCount, prescriptions, scheduledTemplate } from '../lib/program';
+import { ROTATION, TEMPLATES, cardioLabel, gymOffDays, exerciseName, isCustomized, plannedSetCount, prescriptions, scheduledTemplate } from '../lib/program';
 import { useStore } from '../lib/store';
-import { addDays, diffDays, fmtShort } from '../lib/date';
+import { DOW_NAMES, addDays, diffDays, fmtShort } from '../lib/date';
 import { href } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { ScreenTitle } from '../components/ui';
@@ -19,7 +19,8 @@ export default function PlanScreen({ today }: { today: string }) {
 
       <div className="px-4 sm:px-6">
         <p className="-mt-1 mb-4 text-[13.5px] text-muted">
-          {ROTATION.map((id) => TEMPLATES[id].short).join(' → ')}, then it repeats. Tuesday the gym is closed, so it’s always a rest day.
+          {ROTATION.map((id) => TEMPLATES[id].short).join(' → ')}, then it repeats.{' '}
+          {gymOffDays().length ? `Your gym is off on ${gymOffDays().map((d) => DOW_NAMES[d]).join(', ')}, so those are always rest days.` : 'Your gym is open every day.'}
         </p>
 
         <ul className="divide-y divide-line/70 border-y border-line/70">

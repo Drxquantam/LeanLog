@@ -29,6 +29,10 @@ export interface LogDay {
   done: boolean;
   /** Chose to skip this workout: the rotation moves on to the next one. */
   skipped: boolean;
+  /** Workout chosen for this day instead of the rotation's (today or earlier). The rotation continues from it. */
+  pick: TemplateId | null;
+  /** A Streak Shield was used here: a missed gym day that doesn't break the streak (5 per month). */
+  shield: boolean;
   ex: Record<string, SetEntry[]>;
   hiit: HiitLog;
   walk: WalkLog;
@@ -64,6 +68,12 @@ export interface Settings {
   customExercises: Record<string, Exercise>;
   /** The day the workout rotation starts (a CS-A day). Set automatically on first use. */
   rotationStart: string | null;
+  /** The gym's weekly off days (always rest), 0 = Monday … 6 = Sunday. */
+  offDays: number[];
+  /** Index into the rotation for the workout on `rotationStart` (0 = Chest A). */
+  startSlot: number;
+  /** The first-run setup (gym days, today's workout) has been answered. */
+  setupDone: boolean;
   /** Internal: version of the scheduling rules the stored days were labelled with. */
   scheduleVersion: number;
 }

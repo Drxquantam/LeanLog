@@ -1,7 +1,7 @@
 /** JSON export / import with strict validation. */
 import type { BlockId, HiitLog, LogDay, Machine, ProgramOverrides, SetEntry, Settings, TemplateId, WalkLog } from './types';
 import { isValidKey } from './date';
-import { TEMPLATE_ORDER } from './program';
+import { TEMPLATE_ORDER, cleanOffDays } from './program';
 import { mergeSettings } from './db';
 
 export const BACKUP_FORMAT = 'lean-log-backup';
@@ -71,6 +71,8 @@ export function parseLog(v: unknown): LogDay {
     templateId: tpl as TemplateId,
     done: bool(v.done),
     skipped: bool(v.skipped),
+    pick: typeof v.pick === 'string' && (TEMPLATE_ORDER as string[]).includes(v.pick) && v.pick !== 'REST' ? (v.pick as TemplateId) : null,
+    shield: bool(v.shield),
     ex,
     hiit: parseHiit(v.hiit),
     walk: parseWalk(v.walk),
@@ -94,6 +96,10 @@ function parseSettings(v: unknown): Settings {
   if (typeof o.seenTier === 'string') partial.seenTier = o.seenTier;
   if (typeof o.rotationStart === 'string' && isValidKey(o.rotationStart)) partial.rotationStart = o.rotationStart;
   if (typeof o.scheduleVersion === 'number') partial.scheduleVersion = o.scheduleVersion;
+  if (Array.isArray(o.offDays)) partial.offDays = cleanOffDays(o.offDays.filter((d): d is number => typeof d === 'number'));
+  if (typeof o.startSlot === 'number' && Number.isInteger(o.startSlot) && o.startSlot >= 0 && o.startSlot < 6) partial.startSlot = o.startSlot;
+  // Backups from before the first-run setup existed count as set up.
+  partial.setupDone = typeof o.setupDone === 'boolean' ? o.setupDone : true;
   if (isObj(o.baselines)) {
     const b: Settings['baselines'] = {};
     for (const [k, val] of Object.entries(o.baselines)) {

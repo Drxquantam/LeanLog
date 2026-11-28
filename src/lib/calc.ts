@@ -5,6 +5,17 @@ import { addDays, diffDays } from './date';
 /** A set is logged once reps (or seconds) are entered. */
 export const isLogged = (s: SetEntry): boolean => s.r !== null && s.r > 0;
 
+/** Anything typed into a set (weight or reps). Enough to call the day trained. */
+export const hasEntry = (s: SetEntry): boolean => (s.r !== null && s.r > 0) || (s.w !== null && s.w > 0);
+
+/** The day counts as a training session: finished, or at least one set has a weight or reps in it. */
+export function didTrain(log: LogDay | undefined): boolean {
+  if (!log || log.templateId === 'REST') return false;
+  if (log.done) return true;
+  for (const sets of Object.values(log.ex)) for (const s of sets) if (hasEntry(s)) return true;
+  return false;
+}
+
 /** Epley estimated 1RM. A single rep returns the weight itself. */
 export function epley1RM(w: number, r: number): number {
   if (w <= 0 || r <= 0) return 0;

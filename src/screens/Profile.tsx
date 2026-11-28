@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { useCard } from '../lib/useCard';
 import { TIERS, nextTier, quoteFor, tierIndex, type Tier, type TierId } from '../lib/streak';
-import { scheduledTemplate } from '../lib/program';
+import { gymOffDays, scheduledTemplate } from '../lib/program';
+import { SHIELDS_PER_MONTH, shieldsLeft } from '../lib/logs';
 import { href } from '../lib/router';
 import { GymCard } from '../components/GymCard';
 import { LevelUp } from '../components/LevelUp';
@@ -12,7 +13,9 @@ import { ProgressBar } from '../components/ui';
 const DEV = import.meta.env.DEV;
 
 export default function ProfileScreen({ today }: { today: string }) {
-  const { settings, updateSettings, byDate } = useStore();
+  const { settings, updateSettings, byDate, logs } = useStore();
+  const shields = shieldsLeft(logs, today);
+  const gymDays = 7 - gymOffDays().length;
   const card = useCard(today);
   const [preview, setPreview] = useState<TierId | null>(null);
   const [replay, setReplay] = useState<Tier | null>(null);
@@ -103,7 +106,7 @@ export default function ProfileScreen({ today }: { today: string }) {
               { k: 'Streak', v: card.current },
               { k: 'Best', v: card.best },
               { k: 'Workouts', v: card.total },
-              { k: 'This week', v: `${card.week}/6` },
+              { k: 'This week', v: `${card.week}/${gymDays}` },
             ].map((s) => (
               <div key={s.k}>
                 <dt className="eyebrow">{s.k}</dt>
@@ -111,6 +114,17 @@ export default function ProfileScreen({ today }: { today: string }) {
               </div>
             ))}
           </dl>
+          <div className="mt-5 flex flex-col items-start gap-2 rounded-2xl border border-line px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
+            <div className="flex gap-1" aria-hidden>
+              {Array.from({ length: SHIELDS_PER_MONTH }, (_, i) => (
+                <Icon key={i} name="shield" size={20} className={i < shields ? 'text-steps' : 'text-line'} />
+              ))}
+            </div>
+            <div className="flex-1 text-[13px]">
+              <div className="font-semibold">{shields} of {SHIELDS_PER_MONTH} Streak Shields left this month</div>
+              <div className="text-muted">Can’t make it to the gym? Use one on the day so your streak survives. Refills on the 1st, no carry over.</div>
+            </div>
+          </div>
         </section>
 
         <section aria-labelledby="tiers-h" className="mt-9">
