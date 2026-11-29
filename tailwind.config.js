@@ -6,6 +6,8 @@ export default {
     colors: {
       transparent: 'transparent',
       current: 'currentColor',
+      black: '#000',
+      white: '#fff',
       bg: c('bg'),
       surface: c('surface'),
       raised: c('raised'),

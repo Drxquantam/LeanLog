@@ -131,7 +131,6 @@ export function keepAwake(): () => void {
 
 const NO_PHONE_MIC = 'leanlog.noPhoneWave';
 const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /** Called when reading the mic for the waveform broke speech recognition: never try again on this phone. */
 export function phoneWaveBroke(): void {
@@ -144,16 +143,11 @@ export function phoneWaveBroke(): void {
 
 /**
  * Live microphone loudness for the waveform, 0–1 per bar, or null when it isn't available.
- * iPhones never share the mic with the speech engine, so they get null. Android usually does;
- * if it ever breaks recognition, `phoneWaveBroke()` turns it off for that phone.
+ * Desktop only; on phones the waveform follows the speech engine hearing you instead.
  */
 export async function micLevels(bars: number): Promise<{ read(): number[]; stop(): void } | null> {
-  if (!navigator.mediaDevices?.getUserMedia || isIOS()) return null;
-  try {
-    if (isPhone() && localStorage.getItem(NO_PHONE_MIC)) return null;
-  } catch {
-    /* ignore */
-  }
+  // Phones: the speech engine needs the mic to itself. Reading it here made Android stop hearing words.
+  if (!navigator.mediaDevices?.getUserMedia || isPhone()) return null;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const ctx = new AudioContext();
