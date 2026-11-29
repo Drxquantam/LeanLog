@@ -72,6 +72,10 @@ export interface Settings {
   offDays: number[];
   /** Index into the rotation for the workout on `rotationStart` (0 = Chest A). */
   startSlot: number;
+  /** Speech recognition language for voice logging (en-IN handles Hinglish; hi-IN for Hindi). */
+  voiceLang: 'en-IN' | 'hi-IN';
+  /** Speak confirmations back (through earbuds if connected). */
+  voiceReplies: boolean;
   /** The first-run setup (gym days, today's workout) has been answered. */
   setupDone: boolean;
   /** Internal: version of the scheduling rules the stored days were labelled with. */

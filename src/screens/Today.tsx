@@ -8,6 +8,8 @@ import { SHIELDS_PER_MONTH, canShield, nextWorkout, sessionsFor, shieldsLeft } f
 import { diffDays, dowLong, fmtShort, fromKey, monthShort } from '../lib/date';
 import { href, navigate } from '../lib/router';
 import { ExerciseBlock } from './ExerciseBlock';
+import { VoiceBar, firstOpen } from '../components/VoiceBar';
+import { groupByRegion, muscleOf } from '../lib/muscles';
 import { Icon } from '../components/Icon';
 import { NumField, ProgressBar, Segmented, Toggle } from '../components/ui';
 import { RestTimer, type TimerState } from '../components/RestTimer';
@@ -42,6 +44,11 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
     [main, abs, extras, log.ex],
   );
   const [timer, setTimer] = useState<TimerState | null>(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [focusPick, setFocusPick] = useState<string | null>(null);
+  // Screen order: body-part groups, then abs. Voice fills them in this order.
+  const voiceItems = useMemo(() => [...groupByRegion(main).flatMap((g) => g.items), ...abs], [main, abs]);
+  const voiceFocus = voiceOn ? (focusPick && voiceItems.some((p) => p.exerciseId === focusPick) ? focusPick : firstOpen(voiceItems, log)) : null;
 
   const update = useCallback((fn: (l: LogDay) => LogDay) => updateLog(date, fn), [updateLog, date]);
   const onSets = useCallback((id: string, sets: SetEntry[]) => update((l) => ({ ...l, ex: { ...l.ex, [id]: sets } })), [update]);
@@ -87,6 +94,11 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
           {(tpl.cardio === 'incline' || tpl.cardio === 'easy-walk') && <span className="chip"><Icon name="walk" size={14} /> {cardioLabel(log.templateId)}</span>}
           {tpl.abs && <span className="chip">+ Abs</span>}
         </div>
+        {tplId !== 'REST' && (
+          <p className="mt-3 text-[12.5px] text-muted">
+            <span className="font-medium text-fg">Hits:</span> {[...new Set(main.map((p) => muscleOf(p.exerciseId).target).filter(Boolean))].join(' · ')}
+          </p>
+        )}
 
         {tplId !== 'REST' && !trained && date <= today && (
           <DayChoices date={date} today={today} log={log} tplId={tplId} carried={carried} nextInRotation={nextInRotation} update={update} />
@@ -109,8 +121,16 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
         <RestBlock date={date} />
       ) : log.skipped && !trained ? null : (
         <div className="mt-3">
-          {main.map((p) => (
-            <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} onEdit={editMain} />
+          {groupByRegion(main).map((g) => (
+            <div key={g.region}>
+              <div className="flex items-baseline gap-2 px-4 sm:px-6 pt-5 pb-1 hairline first:border-t-0">
+                <h2 className="display text-[22px] font-semibold uppercase tracking-wide">{g.region}</h2>
+                <span className="text-[12px] text-faint">{g.items.length} exercise{g.items.length === 1 ? '' : 's'}</span>
+              </div>
+              {g.items.map((p) => (
+                <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} onEdit={editMain} focused={voiceFocus === p.exerciseId} />
+              ))}
+            </div>
           ))}
           <div className="px-4 sm:px-6 pb-2">
             <button type="button" className="btn-outline w-full border-dashed" onClick={() => setPick({ block: tplId })}>
@@ -123,7 +143,7 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
                 <h2 className="display text-[24px] font-semibold uppercase tracking-wide">Abs</h2>
               </div>
               {abs.map((p) => (
-                <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} onEdit={editAbs} />
+                <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} onEdit={editAbs} focused={voiceFocus === p.exerciseId} />
               ))}
               <div className="px-4 sm:px-6 pb-2">
                 <button type="button" className="btn-quiet w-full" onClick={() => setPick({ block: 'ABS' })}>
@@ -153,6 +173,24 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
         {isToday && <UpNext date={date} byDate={byDate} />}
       </div>
 
+      {tplId !== 'REST' && !(log.skipped && !trained) && (
+        <>
+          <div className="h-28" aria-hidden />
+          <VoiceBar
+            date={date}
+            items={voiceItems}
+            log={log}
+            logs={logs}
+            settings={settings}
+            update={update}
+            onSetLogged={onSetLogged}
+            focus={voiceFocus}
+            onFocus={setFocusPick}
+            active={voiceOn}
+            onActive={setVoiceOn}
+          />
+        </>
+      )}
       <RestTimer timer={timer} onChange={setTimer} />
       <WorkoutEditing date={date} templateId={tplId} edit={edit} pick={pick} onEdit={setEdit} onPick={setPick} />
     </div>

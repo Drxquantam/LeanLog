@@ -92,6 +92,8 @@ function parseSettings(v: unknown): Settings {
     if (n !== null) partial[k] = n;
   }
   if (typeof o.restTimer === 'boolean') partial.restTimer = o.restTimer;
+  if (o.voiceLang === 'en-IN' || o.voiceLang === 'hi-IN') partial.voiceLang = o.voiceLang;
+  if (typeof o.voiceReplies === 'boolean') partial.voiceReplies = o.voiceReplies;
   if (typeof o.name === 'string') partial.name = o.name.slice(0, 40);
   if (typeof o.seenTier === 'string') partial.seenTier = o.seenTier;
   if (typeof o.rotationStart === 'string' && isValidKey(o.rotationStart)) partial.rotationStart = o.rotationStart;

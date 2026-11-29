@@ -4,7 +4,7 @@ import { makeBackup, parseBackup } from '../lib/backup';
 import { todayKey } from '../lib/date';
 import { href } from '../lib/router';
 import { Icon } from '../components/Icon';
-import { NumField, Toggle } from '../components/ui';
+import { NumField, Segmented, Toggle } from '../components/ui';
 import { Setup } from '../components/Setup';
 import { DOW_NAMES } from '../lib/date';
 import { ROTATION, TEMPLATES, scheduledTemplate } from '../lib/program';
@@ -104,6 +104,29 @@ export default function SettingsScreen() {
             <span className="text-[13px] font-medium text-accent">Change</span>
           </button>
           {scheduleOpen && <Setup today={today} onClose={() => setScheduleOpen(false)} />}
+        </section>
+
+        <section aria-labelledby="voice-h">
+          <h2 id="voice-h" className="eyebrow mb-2">Voice logging</h2>
+          <div className="card divide-y divide-line/70">
+            <div className="px-4 py-3">
+              <div className="mb-2 text-[14.5px] font-medium">Language you speak</div>
+              <Segmented
+                label="Voice language"
+                value={settings.voiceLang}
+                options={[{ value: 'en-IN', label: 'English / Hinglish' }, { value: 'hi-IN', label: 'हिंदी' }]}
+                onChange={(voiceLang) => updateSettings({ voiceLang })}
+              />
+              <p className="mt-2 text-[12.5px] text-muted">Say “20 kg 10 reps”, “bees kilo dus reps”, “same again”, “next”, “undo”, or ask “last weight on flat press?”.</p>
+            </div>
+            <div className="flex items-center gap-3 px-4 py-2">
+              <div className="flex-1">
+                <div className="text-[14.5px] font-medium">Speak confirmations</div>
+                <div className="text-[12.5px] text-muted">Hear “Set 2, 20 by 10. Logged.” in your earbuds</div>
+              </div>
+              <Toggle checked={settings.voiceReplies} onChange={(voiceReplies) => updateSettings({ voiceReplies })} label="Speak voice confirmations" />
+            </div>
+          </div>
         </section>
 
         <section aria-labelledby="timer-h">

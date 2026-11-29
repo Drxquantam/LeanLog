@@ -332,4 +332,6 @@ export const DEFAULT_SETTINGS: Settings = {
   offDays: DEFAULT_OFF_DAYS,
   startSlot: 0,
   setupDone: false,
+  voiceLang: 'en-IN',
+  voiceReplies: true,
 };

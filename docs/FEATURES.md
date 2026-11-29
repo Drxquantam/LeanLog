@@ -18,6 +18,19 @@ Hover with a mouse, or tap on a phone, to see the details for any point or bar. 
 - **Steps and calories:** the exact number, plus % of goal or how far over/under target.
 - **Weekly bars:** the count and how far it is from the target.
 
+## Voice logging
+
+- **Mic button** on any workout day (bottom right). One tap listens for one command; the exercise being filled is highlighted with its target muscle, and the screen is kept awake (Wake Lock) while voice mode is on.
+- **Commands** (`src/lib/voice.ts`, unit-tested): sets ("20 kg 10 reps", "bees kilo dus reps", "22.5 into 8", "flat press 20 10", "saade saat kilo barah"), "same again", "change last to 12 reps", "undo"/"galat hai", "next"/"agla", "finish workout", daily numbers ("steps 8500", "aaj ka weight 92.4", "2200 calories", "protein 150"), and questions ("last weight on flat press?", "incline press progress kya hai", "kitne sets baaki hai").
+- **Numbers:** digits, English words, Hindi words (Roman and Devanagari, including saade/dhai/dedh/sava/paune and hazaar).
+- **Exercise names** are matched only against the day's workout, with gym synonyms ("pec deck", "lat pull", "RDL").
+- **Safety:** the browser's 5 best guesses are tried in order; nothing saves without a toast showing what was heard and what was filled plus a spoken reply; weights more than 50% off your history or reps over 50 are confirmed first; a weight without reps asks "How many reps?"; a lone number asks "weight or reps?"; a miss asks once to repeat, then stops. Every voice change has Undo.
+- **Settings → Voice logging:** language (English/Hinglish `en-IN` or Hindi `hi-IN`) and spoken confirmations on/off.
+
+## Muscle map
+
+Every built-in exercise has a body part and target (`src/lib/muscles.ts`): e.g. lat pulldown → Back · lats (width), seated cable row → mid back (rhomboids & mid traps), face pull → upper back, incline DB curl → biceps long head. A day's exercises are grouped by body part in the order the workout reaches them, and the header lists everything the day hits.
+
 ## Rotation and data rules
 
 - **Rotation:** gym days cycle CS-A → BB-A → LT-A → CS-B → BB-B → LT-B and repeat, and the gym's off days (`Settings.offDays`, Tuesday by default) are always rest. On first open a setup screen asks which days the gym is off and what you're training today, and the rotation starts there (`Settings.rotationStart` + `Settings.startSlot`); it can be changed later in Settings → Gym schedule, and days already trained keep their workout. It is **progress-based**: a day you train keeps its workout for good; a gym day you **miss** doesn't move the rotation, so the same workout waits for you next time (the day screen says "You missed BB-A on Fri 13 Nov"); **Skip** on a day moves the rotation on without training it (undoable). **Switch** picks a different workout for today or a past day (`LogDay.pick`) and the rotation continues from it; after 2+ missed gym days the day screen offers "Restart from Chest A". Any set with a weight or reps entered counts the day as trained. Future days are projected as if you train every gym day from today, so the Calendar and Plan always match. Abs and cardio belong to the workout (abs on CS-A, LT-A, BB-B; HIIT on CS days; incline walk on BB days). Days before the start are never counted as missed. Data from older versions is re-labelled by date once on first load (`Settings.scheduleVersion`).

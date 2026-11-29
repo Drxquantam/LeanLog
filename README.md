@@ -16,6 +16,8 @@ Every gym app I tried either needed an account, showed ads, or took too many tap
 
 ## Features
 
+- **Voice logging (Hindi, English, Hinglish):** tap the mic and say "bees kilo dus reps", "20 kg 10 reps", "same again", "next" or "undo", or ask "last weight on flat press?" / "progress kya hai?". It fills the next empty set, speaks the result back (through earbuds if connected) and starts the rest timer. Numbers that don't fit your history ("120 kg?") are confirmed before saving, every voice entry has Undo, and the screen stays awake while you train.
+- **Muscle map:** each day's exercises are grouped by body part (Chest, Back, Biceps…), and every exercise shows what it hits (upper chest, side delts, lats, mid back, biceps long head…).
 - **Fast logging:** today's workout comes up automatically from the rotation. Each exercise shows what you lifted last time, so a set takes two taps. **Copy last** refills a whole exercise.
 - **Rotation that adapts:** a 6-day split (CS-A → BB-A → LT-A → CS-B → BB-B → LT-B). If you miss a day, the same workout waits for you instead of being skipped. On first open it asks which days your gym is off and what you're training today, so friends join mid-cycle. **Switch** lets you do a different workout and the rotation follows, and after a break you can restart from Chest.
 - **Progress charts:** estimated 1RM and volume per lift, a 7-day weight average with weekly rate of change, steps, calories and HIIT, all as hand-drawn SVG charts.
@@ -78,6 +80,14 @@ npm run dev        # http://localhost:5173
 npm test           # unit tests
 npm run build      # production build + service worker
 ```
+
+Or with Docker (no `.env` or API keys needed):
+
+```bash
+docker compose up --build   # http://localhost:8080
+```
+
+Voice uses the browser's built-in Web Speech API (Chrome on Android/desktop, Safari). In Chrome, speech is processed by Google's speech service, so voice needs a connection; everything else works offline.
 
 ## Project layout
 

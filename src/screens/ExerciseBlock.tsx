@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import type { Baseline, LogDay, Prescription, SetEntry } from '../lib/types';
 import { getExercise, isTimed } from '../lib/program';
+import { muscleOf } from '../lib/muscles';
 import { fmtKg, fmtSet, isLogged, isPR } from '../lib/calc';
 import { sessionsFor } from '../lib/logs';
 import { fmtShort } from '../lib/date';
@@ -17,9 +18,11 @@ interface Props {
   onSetLogged: () => void;
   /** Shows an edit button that opens the exercise editor for this workout. */
   onEdit?: (exerciseId: string) => void;
+  /** Voice logging fills this exercise next. */
+  focused?: boolean;
 }
 
-function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, onSetLogged, onEdit }: Props) {
+function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, onSetLogged, onEdit, focused }: Props) {
   const [activeRow, setActiveRow] = useState<number | null>(null);
   const ex = getExercise(p.exerciseId);
   const timed = isTimed(p.exerciseId);
@@ -64,10 +67,11 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
   const headId = `ex-${p.exerciseId}`;
 
   return (
-    <section aria-labelledby={headId} className="py-5 hairline first:border-t-0">
+    <section id={`block-${p.exerciseId}`} aria-labelledby={headId} className={`py-5 hairline first:border-t-0 scroll-mt-24 transition-colors ${focused ? 'bg-accent/[0.06] shadow-[inset_3px_0_0_rgb(var(--accent))]' : ''}`}>
       <div className="flex items-start justify-between gap-3 px-4 sm:px-6">
         <div className="min-w-0">
           <h3 id={headId} className="text-[16.5px] font-semibold leading-snug">{name}</h3>
+          {muscleOf(p.exerciseId).target && <p className="mt-0.5 text-[12.5px] font-medium text-accent leading-snug">{muscleOf(p.exerciseId).target}</p>}
           <p className="mt-0.5 text-[13px] text-muted leading-snug">{hint}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
