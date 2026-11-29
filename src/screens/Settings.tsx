@@ -121,10 +121,10 @@ export default function SettingsScreen() {
             </div>
             <div className="flex items-center gap-3 px-4 py-2">
               <div className="flex-1">
-                <div className="text-[14.5px] font-medium">Speak confirmations</div>
-                <div className="text-[12.5px] text-muted">Hear “Set 2, 20 by 10. Logged.” in your earbuds</div>
+                <div className="text-[14.5px] font-medium">Speak answers</div>
+                <div className="text-[12.5px] text-muted">Answers to questions and “How many reps?” are spoken in your earbuds. Logged sets just vibrate.</div>
               </div>
-              <Toggle checked={settings.voiceReplies} onChange={(voiceReplies) => updateSettings({ voiceReplies })} label="Speak voice confirmations" />
+              <Toggle checked={settings.voiceReplies} onChange={(voiceReplies) => updateSettings({ voiceReplies })} label="Speak voice answers" />
             </div>
           </div>
         </section>

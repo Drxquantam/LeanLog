@@ -48,6 +48,27 @@ describe('logging a set', () => {
   });
 });
 
+describe('exercises outside the plan', () => {
+  const legs = day('LT-B');
+  const library = Object.values(EXERCISES).map((e) => ({ id: e.id, name: e.name }));
+  it('a library exercise not in today goes to that exercise, not the one on screen', () => {
+    expect(parseCommand('leg curl 30 kg 12 reps', legs, library)).toEqual(set(30, 12, 'leg-curl'));
+    expect(parseCommand('lat pulldown 45 kilo 10', legs, library)).toEqual(set(45, 10, 'lat-pulldown'));
+  });
+  it('a full library name beats a shared word in today’s plan', () => {
+    const chestDay = day('CS-A'); // has Hanging leg raise in the abs block
+    expect(parseCommand('leg curl 30 kg 12 reps', chestDay, library)).toEqual(set(30, 12, 'leg-curl'));
+  });
+  it("today's exercises win over the library", () => {
+    expect(parseCommand('seated calf 40 kg 15', legs, library)).toEqual(set(40, 15, 'seated-calf-raise'));
+  });
+  it('an unknown name is reported instead of silently using the current exercise', () => {
+    expect(parseCommand('cable kickback 10 kg 12 reps', legs, library)).toEqual({ ...set(10, 12), unnamed: 'cable kickback' });
+    expect(parseCommand('20 kg 10 reps', legs, library)).toEqual(set(20, 10));
+    expect(parseCommand('teesra set bees kilo pe dus reps', legs, library)).toEqual(set(20, 10));
+  });
+});
+
 describe('other commands', () => {
   it('undo, same, next, finish', () => {
     expect(parseCommand('undo', chest).kind).toBe('undo');

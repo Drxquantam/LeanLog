@@ -15,7 +15,15 @@ export interface VoiceExercise {
 export type DailyField = 'steps' | 'weight' | 'cal' | 'protein';
 
 export type Command =
-  | { kind: 'set'; exerciseId: string | null; w: number | null; r: number | null; bare?: number }
+  | {
+      kind: 'set';
+      exerciseId: string | null;
+      w: number | null;
+      r: number | null;
+      bare?: number;
+      /** Words that look like an exercise name nobody recognised ("cable kickback"). */
+      unnamed?: string;
+    }
   | { kind: 'same'; exerciseId: string | null }
   | { kind: 'edit'; w: number | null; r: number | null }
   | { kind: 'undo' }
@@ -205,10 +213,10 @@ function aliasesOf(e: VoiceExercise): string[] {
   return [...out];
 }
 
-const GENERIC = new Set(['press', 'raise', 'curl', 'curls', 'row', 'db', 'or', 'and', 'with', 'the', 'each', 'side', 'cable', 'seated', 'machine', 'dumbbell']);
+const GENERIC = new Set(['leg', 'legs', 'arm', 'arms', 'one', 'single', 'wide', 'close', 'press', 'raise', 'curl', 'curls', 'row', 'db', 'or', 'and', 'with', 'the', 'each', 'side', 'cable', 'seated', 'machine', 'dumbbell']);
 
 /** Find the exercise named in the text (longest alias wins, else a word unique to one exercise). */
-export function matchExercise(text: string, exercises: VoiceExercise[]): { id: string; rest: string } | null {
+export function matchExercise(text: string, exercises: VoiceExercise[], allowWord = true): { id: string; rest: string } | null {
   let best: { id: string; alias: string } | null = null;
   for (const e of exercises) {
     for (const a of aliasesOf(e)) {
@@ -217,6 +225,7 @@ export function matchExercise(text: string, exercises: VoiceExercise[]): { id: s
     }
   }
   if (best) return { id: best.id, rest: text.replace(best.alias, ' ').replace(/\s+/g, ' ').trim() };
+  if (!allowWord) return null;
   // A word that only one of today's exercises has ("incline", "lateral", "hammer").
   const words = new Map<string, Set<string>>();
   for (const e of exercises) {
@@ -281,10 +290,36 @@ function setNumbers(tokens: Tok[]): { w: number | null; r: number | null; bare: 
   return { w, r, bare };
 }
 
-export function parseCommand(transcript: string, exercises: VoiceExercise[]): Command {
+/** Words that are never part of an exercise name. */
+const FILLER = new Set([
+  'set', 'sets', 'and', 'the', 'for', 'on', 'at', 'with', 'did', 'do', 'my', 'of', 'an', 'log', 'add', 'please', 'plus', 'now', 'then',
+  'it', 'is', 'this', 'that', 'just', 'done', 'okay', 'ok', 'um', 'uh', 'hmm', 'so', 'also', 'more', 'another', 'one', 'first', 'second',
+  'third', 'last', 'next', 'weight', 'karo', 'kar', 'kiya', 'kiye', 'liya', 'hai', 'ho', 'gaya', 'ka', 'ki', 'ke', 'me', 'mein', 'pe',
+  'par', 'aur', 'abhi', 'mere', 'mera', 'lagaya', 'maara', 'mara', 'wala', 'wali', 'vala', 'pehla', 'dusra', 'teesra', 'aaj',
+  'और', 'का', 'की', 'के', 'में', 'पे', 'है', 'सेट',
+]);
+
+/** Leftover words that might be an exercise name ("cable kickback"), or undefined. */
+function leftoverName(tokens: Tok[]): string | undefined {
+  const words = tokens.filter(
+    (t): t is string => typeof t === 'string' && !KG.has(t) && !REPS.has(t) && !SEPARATOR.has(t) && !WEIGHT_WORD.has(t) && !FILLER.has(t) && /\p{L}{2,}/u.test(t),
+  );
+  return words.some((w) => w.length >= 4) ? words.join(' ') : undefined;
+}
+
+/**
+ * `exercises` is the workout on screen (matched first); `library` is every known exercise, so naming one
+ * that isn't in today's plan logs it there instead of into whatever is on screen.
+ */
+export function parseCommand(transcript: string, exercises: VoiceExercise[], library: VoiceExercise[] = []): Command {
   const text = normalize(transcript);
   if (!text) return { kind: 'unknown' };
-  const ex = matchExercise(text, exercises);
+  // Full names first (today's workout, then the whole library); a lone distinctive word only as a last resort.
+  const ex =
+    matchExercise(text, exercises, false) ??
+    (library.length ? matchExercise(text, library, false) : null) ??
+    matchExercise(text, exercises) ??
+    (library.length ? matchExercise(text, library) : null);
   const rest = ex ? ex.rest : text;
   const tokens = numberize(rest);
   const numbers = tokens.filter((t): t is number => typeof t === 'number');
@@ -312,8 +347,10 @@ export function parseCommand(transcript: string, exercises: VoiceExercise[]): Co
     if (has(text, /\s(change|make it|edit|badlo|badal|correct|actually|nahi)\s/) || has(text, /\s(last set|pichla set|previous set)\s/)) {
       return { kind: 'edit', w, r: r ?? (w === null ? (bare[0] ?? null) : null) };
     }
-    if (w !== null || r !== null) return { kind: 'set', exerciseId, w, r };
-    return { kind: 'set', exerciseId, w: null, r: null, bare: first };
+    const unnamed = exerciseId ? undefined : leftoverName(tokens);
+    const extra = unnamed ? { unnamed } : {};
+    if (w !== null || r !== null) return { kind: 'set', exerciseId, w, r, ...extra };
+    return { kind: 'set', exerciseId, w: null, r: null, bare: first, ...extra };
   }
 
   if (has(text, /\s(same|again|wahi|vahi|phir se|repeat|dobara|same as last)\s/)) return { kind: 'same', exerciseId };
@@ -327,10 +364,10 @@ export function parseCommand(transcript: string, exercises: VoiceExercise[]): Co
  * Speech engines return several guesses. Use the first that makes sense, preferring a complete
  * set (weight and reps) over a partial one, so "B's kilo" vs "bees kilo" doesn't matter.
  */
-export function bestCommand(alternatives: string[], exercises: VoiceExercise[]): { command: Command; heard: string } {
+export function bestCommand(alternatives: string[], exercises: VoiceExercise[], library: VoiceExercise[] = []): { command: Command; heard: string } {
   let fallback: { command: Command; heard: string } | null = null;
   for (const heard of alternatives) {
-    const command = parseCommand(heard, exercises);
+    const command = parseCommand(heard, exercises, library);
     if (command.kind === 'unknown') continue;
     if (command.kind === 'set' && (command.w === null || command.r === null)) {
       fallback ??= { command, heard };

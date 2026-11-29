@@ -47,7 +47,7 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
   const [voiceOn, setVoiceOn] = useState(false);
   const [focusPick, setFocusPick] = useState<string | null>(null);
   // Screen order: body-part groups, then abs. Voice fills them in this order.
-  const voiceItems = useMemo(() => [...groupByRegion(main).flatMap((g) => g.items), ...abs], [main, abs]);
+  const voiceItems = useMemo(() => [...groupByRegion(main).flatMap((g) => g.items), ...abs, ...extras], [main, abs, extras]);
   const voiceFocus = voiceOn ? (focusPick && voiceItems.some((p) => p.exerciseId === focusPick) ? focusPick : firstOpen(voiceItems, log)) : null;
 
   const update = useCallback((fn: (l: LogDay) => LogDay) => updateLog(date, fn), [updateLog, date]);

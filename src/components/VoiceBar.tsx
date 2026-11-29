@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LogDay, Prescription, SetEntry, Settings } from '../lib/types';
-import { exerciseName, getExercise, isTimed } from '../lib/program';
+import { allExercises, exerciseName, getExercise, isTimed } from '../lib/program';
+import { useStore } from '../lib/store';
 import { muscleOf } from '../lib/muscles';
 import { bestCommand, suspicious, type Command, type DailyField } from '../lib/voice';
 import { keepAwake, listen, speak, speechSupported, type ListenError } from '../lib/speech';
@@ -8,6 +9,7 @@ import { bestE1RM, dayVolume, fmtKg, isLogged, loggedSetCount, topSet } from '..
 import { lastSession, sessionsFor } from '../lib/logs';
 import { fmtShort } from '../lib/date';
 import { Icon } from './Icon';
+import { Waveform } from './Waveform';
 
 interface Props {
   date: string;
@@ -61,17 +63,30 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
   const misses = useRef(0);
   const live = useRef({ log, logs, items, focus, settings });
   live.current = { log, logs, items, focus, settings };
+  const { updateSettings } = useStore();
   const supported = speechSupported();
   const lang = settings.voiceLang;
 
   useEffect(() => (active ? keepAwake() : undefined), [active]);
   useEffect(() => () => stopRef.current?.(), []);
 
+  /** Logged sets and other routine saves are silent: a short buzz and a toast, no voice. */
+  const buzz = () => navigator.vibrate?.(30);
+  const speakingAt = useRef(0);
+  const soundOn = useRef(false);
+  const speaking = useCallback(() => soundOn.current || performance.now() - speakingAt.current < 450, []);
+  // Success toasts fade on their own; questions and warnings stay until dealt with.
+  useEffect(() => {
+    if (!toast || toast.tone !== 'ok' || confirm) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast, confirm]);
   const reply = useCallback((text: string) => (live.current.settings.voiceReplies ? speak(text, 'en-IN') : Promise.resolve()), []);
 
   const rowsOf = (exerciseId: string): SetEntry[] => {
     const { log: l, items: its } = live.current;
-    const planned = its.find((p) => p.exerciseId === exerciseId)?.sets ?? 3;
+    // Exercises outside today's plan start with one row; more are added as sets are logged.
+    const planned = its.find((p) => p.exerciseId === exerciseId)?.sets ?? 1;
     return (l.ex[exerciseId] ?? Array.from({ length: planned }, () => ({ w: null, r: null }))).map((s) => ({ ...s }));
   };
 
@@ -106,10 +121,15 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
     onSetLogged();
     pending.current = null;
     const name = exerciseName(exerciseId);
-    setToast({ heard, text: `${name} · set ${i + 1}: ${show(row, timed)}`, tone: 'ok', undo: true });
-    if (rows.every(isLogged)) onFocus(null); // move on to the next exercise with empty sets
+    const added = !live.current.items.some((p) => p.exerciseId === exerciseId) && !live.current.log.ex[exerciseId];
+    setToast({ heard, text: `${added ? 'Added · ' : ''}${name} · set ${i + 1}: ${show(row, timed)}`, tone: 'ok', undo: true });
+    // Planned exercises hand over to the next one once their sets are done; an exercise you added
+    // yourself keeps the focus, so "20 kg 10 reps" without a name keeps logging to it.
+    const plan = live.current.items.find((p) => p.exerciseId === exerciseId);
+    const extra = !plan || plan.target === '–';
+    if (!extra && rows.every(isLogged)) onFocus(null);
     else onFocus(exerciseId);
-    void reply(`Set ${i + 1}, ${say(row, timed)}. Logged.`);
+    buzz();
   };
 
   /** Ask before saving numbers that don't fit this exercise's history. */
@@ -148,6 +168,30 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
 
     switch (cmd.kind) {
       case 'set': {
+        // A name we don't know: ask, never drop it into the exercise on screen.
+        if (cmd.unnamed && !cmd.exerciseId) {
+          const label = cmd.unnamed.replace(/(^|\s)(\p{L})/gu, (_, sp: string, c: string) => sp + c.toUpperCase()).slice(0, 40);
+          const onScreen = target(null);
+          const q = `Add “${label}” as a new exercise?`;
+          setConfirm({
+            question: q,
+            options: [
+              {
+                label: `Add “${label}”`,
+                run: () => {
+                  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'exercise';
+                  const id = `c-${slug}-${Date.now().toString(36)}`;
+                  updateSettings({ customExercises: { ...live.current.settings.customExercises, [id]: { id, name: label, kind: 'reps' } } });
+                  runCommand({ ...cmd, exerciseId: id, unnamed: undefined }, heard);
+                },
+              },
+              ...(onScreen ? [{ label: `Log to ${exerciseName(onScreen)}`, run: () => runCommand({ ...cmd, exerciseId: onScreen, unnamed: undefined }, heard) }] : []),
+            ],
+          });
+          setToast({ heard, text: q, tone: 'warn' });
+          void reply(q);
+          return;
+        }
         const id = target(cmd.exerciseId);
         if (!id) return;
         const timed = isTimed(id);
@@ -201,14 +245,14 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         if (cmd.r !== null) row.r = cmd.r;
         writeSets(id, rows);
         setToast({ heard, text: `Changed ${exerciseName(id)} set ${i + 1} to ${show(row, isTimed(id))}`, tone: 'ok', undo: true });
-        void reply(`Changed to ${say(row, isTimed(id))}.`);
+        buzz();
         return;
       }
       case 'undo': {
         const u = undoStack.current.pop();
         if (!u) {
           setToast({ heard, text: 'Nothing to undo.', tone: 'warn' });
-          void reply('Nothing to undo.');
+          buzz();
           return;
         }
         if (u.kind === 'sets') {
@@ -222,7 +266,7 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         } else if (u.kind === 'daily') update((x) => ({ ...x, [u.field]: u.prev }));
         else update((x) => ({ ...x, done: u.prev }));
         setToast({ heard, text: 'Undone.', tone: 'ok' });
-        void reply('Undone.');
+        buzz();
         return;
       }
       case 'next':
@@ -246,7 +290,7 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         const sets = loggedSetCount(l);
         const vol = dayVolume(l);
         setToast({ heard, text: `Workout finished · ${sets} sets · ${Math.round(vol).toLocaleString('en-IN')} kg volume`, tone: 'ok', undo: true });
-        void reply(`Done. ${sets} sets, ${Math.round(vol)} kilos moved. Great work.`);
+        buzz();
         return;
       }
       case 'ask': {
@@ -293,7 +337,7 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         update((x) => ({ ...x, [cmd.field]: cmd.value }));
         const unit = cmd.field === 'weight' ? ' kg' : cmd.field === 'protein' ? ' g' : cmd.field === 'cal' ? ' kcal' : '';
         setToast({ heard, text: `${DAILY_LABEL[cmd.field]}: ${cmd.value.toLocaleString('en-IN')}${unit}`, tone: 'ok', undo: true });
-        void reply(`${DAILY_LABEL[cmd.field]} ${cmd.value}. Saved.`);
+        buzz();
         return;
       }
       case 'unknown':
@@ -302,7 +346,11 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
   };
 
   const onHeard = (alternatives: string[]) => {
-    const { command, heard } = bestCommand(alternatives, live.current.items.map((p) => ({ id: p.exerciseId, name: exerciseName(p.exerciseId) })));
+    const { command, heard } = bestCommand(
+      alternatives,
+      live.current.items.map((p) => ({ id: p.exerciseId, name: exerciseName(p.exerciseId) })),
+      allExercises().map((e) => ({ id: e.id, name: e.name })),
+    );
     if (command.kind !== 'unknown') return runCommand(command, heard);
     misses.current++;
     if (misses.current === 1 && heard) {
@@ -323,7 +371,18 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
     setInterim('');
     onActive(true);
     window.speechSynthesis?.cancel();
-    const l = listen(lang, setInterim);
+    soundOn.current = false;
+    const l = listen(
+      lang,
+      (text) => {
+        speakingAt.current = performance.now();
+        setInterim(text);
+      },
+      (on) => {
+        soundOn.current = on;
+        if (on) speakingAt.current = performance.now();
+      },
+    );
     stopRef.current = l.stop;
     setListening(true);
     l.result
@@ -368,70 +427,72 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
 
   const focusName = focus ? exerciseName(focus) : null;
   const focusMuscle = focus ? muscleOf(focus).target : '';
+  const card = !listening && (confirm || error || toast);
 
   return (
     <div
-      className="fixed inset-x-0 z-30 flex flex-col items-end gap-2 px-3 pointer-events-none"
+      className="fixed inset-x-0 z-30 flex flex-col items-center gap-2 px-3 pointer-events-none"
       style={{ bottom: 'calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--dock-extra, 0px) + 74px)' }}
     >
-      {(toast || confirm || error || listening) && (
-        <div role="status" aria-live="polite" className="pointer-events-auto w-full max-w-[520px] self-center rounded-2xl border border-line bg-surface/95 px-4 py-3 shadow-xl backdrop-blur fade-enter">
-          {listening ? (
-            <div>
-              <div className="eyebrow">Listening{focusName ? ` · ${focusName}` : ''}</div>
-              <p className="mt-1 text-[15px] font-medium min-h-[22px]">{interim || <span className="text-muted">Say “20 kg 10 reps”, “same again”, “next”, “undo”…</span>}</p>
-            </div>
-          ) : error ? (
+      {card && (
+        <div role="status" aria-live="polite" className="pointer-events-auto w-full max-w-[440px] rounded-2xl border border-line/80 bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur fade-enter">
+          {error ? (
             <p className="text-[13.5px]">{error}</p>
           ) : confirm ? (
             <div>
-              {toast?.heard && <div className="text-[12px] text-faint">Heard: “{toast.heard}”</div>}
-              <p className="text-[15px] font-semibold">{confirm.question}</p>
+              {toast?.heard && <div className="truncate text-[11.5px] text-faint">“{toast.heard}”</div>}
+              <p className="text-[14.5px] font-semibold">{confirm.question}</p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {confirm.options.map((o) => (
-                  <button key={o.label} type="button" className="btn-outline !min-h-[48px] text-[14px]" onClick={() => { setConfirm(null); o.run(); }}>
+                  <button key={o.label} type="button" className="btn-outline !min-h-[44px] text-[13.5px]" onClick={() => { setConfirm(null); o.run(); }}>
                     {o.label}
                   </button>
                 ))}
               </div>
             </div>
           ) : toast ? (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              {toast.tone === 'ok' && <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><Icon name="check" size={14} /></span>}
               <div className="min-w-0 flex-1">
-                {toast.heard && <div className="truncate text-[12px] text-faint">Heard: “{toast.heard}”</div>}
-                <p className={`text-[15px] font-semibold ${toast.tone === 'warn' ? 'text-fg' : ''}`}>
-                  {toast.tone === 'ok' && <Icon name="check" size={16} className="mr-1 inline text-accent" />}
-                  {toast.text}
-                </p>
+                <p className="text-[14px] font-semibold leading-snug">{toast.text}</p>
+                {toast.heard && <div className="truncate text-[11.5px] text-faint">“{toast.heard}”</div>}
               </div>
               {toast.undo && (
-                <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13px] shrink-0" onClick={undoLast}>Undo</button>
+                <button type="button" className="shrink-0 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-accent hover:bg-accent/10" onClick={undoLast}>Undo</button>
               )}
-              <button type="button" aria-label="Dismiss" className="btn-quiet !min-h-[40px] !px-2 shrink-0" onClick={() => setToast(null)}>
-                <Icon name="close" size={16} />
-              </button>
             </div>
           ) : null}
         </div>
       )}
 
-      <div className="pointer-events-auto flex items-center gap-2">
-        {active && !listening && focusName && (
-          <button type="button" onClick={() => onActive(false)} className="rounded-full border border-line bg-surface/95 px-3 py-1.5 text-left text-[12px] shadow backdrop-blur" aria-label="Turn voice mode off">
-            <span className="block font-semibold">Next: {focusName}</span>
-            {focusMuscle && <span className="block text-muted">{focusMuscle} · tap to close</span>}
+      {listening ? (
+        <div className="pointer-events-auto flex flex-col items-center gap-2 fade-enter">
+          <p className="max-w-[320px] truncate rounded-full bg-black/70 px-3 py-1 text-[13px] text-white/90 backdrop-blur" aria-live="polite">
+            {interim || (focusName ? `${focusName}${focusMuscle ? ` · ${focusMuscle}` : ''}` : 'Listening…')}
+          </p>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label="Stop listening"
+            className="flex h-14 items-center gap-3 rounded-full bg-black/90 pl-5 pr-2 shadow-2xl ring-1 ring-white/10 backdrop-blur voice-pop"
+          >
+            <Waveform active={listening} speaking={speaking} />
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white">
+              <span className="h-3 w-3 rounded-[3px] bg-white" />
+            </span>
           </button>
-        )}
+        </div>
+      ) : (
         <button
           type="button"
           onClick={toggle}
-          aria-pressed={listening}
-          aria-label={listening ? 'Stop listening' : 'Log by voice'}
-          className={`grid h-16 w-16 place-items-center rounded-full shadow-xl transition-transform active:scale-95 ${listening ? 'bg-hiit text-on-accent voice-pulse' : 'bg-accent text-on-accent'}`}
+          aria-label="Log by voice"
+          title="Log by voice"
+          className={`pointer-events-auto self-end grid h-12 w-12 place-items-center rounded-full shadow-lg ring-1 transition-all active:scale-95 ${active ? 'bg-black/85 text-white ring-white/10' : 'bg-surface/90 text-fg ring-line backdrop-blur'}`}
         >
-          <Icon name="mic" size={28} />
+          <Icon name="mic" size={22} />
         </button>
-      </div>
+      )}
     </div>
   );
 }

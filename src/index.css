@@ -119,6 +119,8 @@
   .sr-only-focusable:not(:focus) { @apply sr-only; }
 }
 
+.voice-pop { animation: voice-pop 220ms cubic-bezier(.2,.9,.3,1.2); }
+@keyframes voice-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .voice-pulse { animation: voice-pulse 1.2s ease-in-out infinite; }
 @keyframes voice-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--hiit) / 0.55); } 50% { box-shadow: 0 0 0 14px rgb(var(--hiit) / 0); } }
 .bar-fill { transition: width 420ms cubic-bezier(.2,.8,.2,1); }

@@ -12,6 +12,8 @@ interface Recognizer {
   maxAlternatives: number;
   continuous: boolean;
   onresult: ((e: RecEvent) => void) | null;
+  onsoundstart: (() => void) | null;
+  onsoundend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -38,7 +40,7 @@ export interface Listening {
 }
 
 /** Listen for one utterance. `onInterim` shows words live while the person is still speaking. */
-export function listen(lang: string, onInterim?: (text: string) => void): Listening {
+export function listen(lang: string, onInterim?: (text: string) => void, onSound?: (on: boolean) => void): Listening {
   const Ctor = ctor();
   if (!Ctor) return { result: Promise.reject<string[]>('unsupported' as ListenError), stop: () => undefined };
   const rec = new Ctor();
@@ -46,6 +48,8 @@ export function listen(lang: string, onInterim?: (text: string) => void): Listen
   rec.interimResults = true;
   rec.maxAlternatives = 5;
   rec.continuous = false;
+  rec.onsoundstart = () => onSound?.(true);
+  rec.onsoundend = () => onSound?.(false);
   let finals: string[] = [];
   let failed: ListenError | null = null;
   const result = new Promise<string[]>((resolve, reject) => {
@@ -119,4 +123,42 @@ export function keepAwake(): () => void {
     document.removeEventListener('visibilitychange', acquire);
     void lock?.release().catch(() => undefined);
   };
+}
+
+/**
+ * Live microphone loudness for the waveform, 0–1 per bar. On phones the speech engine owns the mic,
+ * so a second capture can break recognition there; phones get `null` and the waveform animates from
+ * speech activity instead.
+ */
+export async function micLevels(bars: number): Promise<{ read(): number[]; stop(): void } | null> {
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !navigator.mediaDevices?.getUserMedia) return null;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.75;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    // Voice sits in the lower bins; spread them across the bars.
+    const usable = Math.floor(data.length * 0.45);
+    return {
+      read() {
+        analyser.getByteFrequencyData(data);
+        return Array.from({ length: bars }, (_, i) => {
+          const from = Math.floor((i / bars) * usable);
+          const to = Math.max(from + 1, Math.floor(((i + 1) / bars) * usable));
+          let sum = 0;
+          for (let k = from; k < to; k++) sum += data[k] ?? 0;
+          return Math.min(1, sum / (to - from) / 200);
+        });
+      },
+      stop() {
+        stream.getTracks().forEach((t) => t.stop());
+        void ctx.close();
+      },
+    };
+  } catch {
+    return null;
+  }
 }
