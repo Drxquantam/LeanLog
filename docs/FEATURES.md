@@ -20,11 +20,13 @@ Hover with a mouse, or tap on a phone, to see the details for any point or bar. 
 
 ## Voice logging
 
-- **Mic button** on any workout day (bottom right). One tap listens for one command; the exercise being filled is highlighted with its target muscle, and the screen is kept awake (Wake Lock) while voice mode is on.
+- **Mic button** on any workout day (bottom right), small when idle. One tap listens for one command: it grows into a black pill with a live waveform and a stop button, and shows the words as they're heard. The exercise being filled is highlighted with its target muscle, and the screen is kept awake (Wake Lock) while voice mode is on.
+- **Waveform:** on desktop it follows real mic loudness. On phones it follows the speech engine hearing you, because reading the mic a second time stops Android recognition.
 - **Commands** (`src/lib/voice.ts`, unit-tested): sets ("20 kg 10 reps", "bees kilo dus reps", "22.5 into 8", "flat press 20 10", "saade saat kilo barah"), "same again", "change last to 12 reps", "undo"/"galat hai", "next"/"agla", "finish workout", daily numbers ("steps 8500", "aaj ka weight 92.4", "2200 calories", "protein 150"), and questions ("last weight on flat press?", "incline press progress kya hai", "kitne sets baaki hai").
 - **Numbers:** digits, English words, Hindi words (Roman and Devanagari, including saade/dhai/dedh/sava/paune and hazaar).
-- **Exercise names** are matched only against the day's workout, with gym synonyms ("pec deck", "lat pull", "RDL").
-- **Safety:** the browser's 5 best guesses are tried in order; nothing saves without a toast showing what was heard and what was filled plus a spoken reply; weights more than 50% off your history or reps over 50 are confirmed first; a weight without reps asks "How many reps?"; a lone number asks "weight or reps?"; a miss asks once to repeat, then stops. Every voice change has Undo.
+- **Exercise names:** today's workout is checked first, then every exercise in the library, with gym synonyms ("pec deck", "lat pull", "RDL") and common mishearings ("quote down" → pushdown). Words are compared by stem, so "angle"/"angled" and "crusher"/"crushers" match. If a library name is part of one of today's exercises ("leg press" vs today's "Angled leg press"), today's wins.
+- **Switching exercise by voice:** naming an exercise logs to it. One that isn't in today's plan is added under **Also logged** (remove it with ×), and later sets without a name keep going to it. A name the app doesn't know asks: add it as a new exercise, or log to the one on screen.
+- **Safety:** the browser's 5 best guesses are tried in order; nothing saves without a toast showing what was heard and what was filled (logged sets vibrate instead of talking; answers to questions are spoken); weights more than 50% off your history or reps over 50 are confirmed first; a weight without reps asks "How many reps?"; a lone number asks "weight or reps?"; a miss asks once to repeat, then stops. Every voice change has Undo.
 - **Settings → Voice logging:** language (English/Hinglish `en-IN` or Hindi `hi-IN`) and spoken confirmations on/off.
 
 ## Muscle map
@@ -72,4 +74,4 @@ Everything is saved on the person's own phone, in the browser's IndexedDB storag
 
 ## Editing the program
 - Edits are made with the ✎ button inside a day's workout and apply to that workout from then on (e.g. every Back A day). Changing an exercise moves any sets already entered that day to the new exercise. Edits are saved as overrides in `Settings.program`, keyed by workout (`CS-A` … `LT-B`, plus `ABS`), and user-made exercises go in `Settings.customExercises`. Any block you haven't edited keeps using the built-in default, and both fields are included in backups.
-- Editing a workout changes it for every day that uses it. Sets already logged are never deleted. If a past day has sets for an exercise that has since been removed from the plan, they appear under "Also logged" on that day.
+- Editing a workout changes it for every day that uses it. Sets already logged are never deleted. If a past day has sets for an exercise that has since been removed from the plan, they appear under "Also logged" on that day, where × removes an exercise and its sets from that day.

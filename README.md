@@ -16,7 +16,9 @@ Every gym app I tried either needed an account, showed ads, or took too many tap
 
 ## Features
 
-- **Voice logging (Hindi, English, Hinglish):** tap the mic and say "bees kilo dus reps", "20 kg 10 reps", "same again", "next" or "undo", or ask "last weight on flat press?" / "progress kya hai?". It fills the next empty set, speaks the result back (through earbuds if connected) and starts the rest timer. Numbers that don't fit your history ("120 kg?") are confirmed before saving, every voice entry has Undo, and the screen stays awake while you train.
+- **Voice logging (Hindi, English, Hinglish):** tap the mic and say "bees kilo dus reps", "20 kg 10 reps", "same again", "next" or "undo", or ask "last weight on flat press?" / "progress kya hai?". While it listens, a small pill shows a live waveform and the words as they're heard. It fills the next empty set, buzzes to confirm (answers to questions are spoken, through earbuds if connected) and starts the rest timer.
+  - **Say an exercise name to switch to it:** "leg curl 30 kg 12" logs to Leg curl even on a day that doesn't plan it, adding it under **Also logged**. You can remove it there with ×. A name it doesn't know asks before creating a new exercise. Common mishearings are handled: "quote down" counts as pushdown, and "angle"/"angled" or plurals still match.
+  - **Safety:** numbers that don't fit your history ("120 kg?") are confirmed before saving, every voice entry has Undo, and the screen stays awake while you train.
 - **Muscle map:** each day's exercises are grouped by body part (Chest, Back, Biceps…), and every exercise shows what it hits (upper chest, side delts, lats, mid back, biceps long head…).
 - **Fast logging:** today's workout comes up automatically from the rotation. Each exercise shows what you lifted last time, so a set takes two taps. **Copy last** refills a whole exercise.
 - **Rotation that adapts:** a 6-day split (CS-A → BB-A → LT-A → CS-B → BB-B → LT-B). If you miss a day, the same workout waits for you instead of being skipped. On first open it asks which days your gym is off and what you're training today, so friends join mid-cycle. **Switch** lets you do a different workout and the rotation follows, and after a break you can restart from Chest.
@@ -43,7 +45,8 @@ Full screen-by-screen details: [docs/FEATURES.md](docs/FEATURES.md)
 | Build | Vite 5, `vite-plugin-pwa` (Workbox) |
 | Storage | IndexedDB via Dexie 4 |
 | Charts | Custom SVG, no chart library |
-| Tests | Vitest + `fake-indexeddb`: 49 tests across 4 suites |
+| Voice | Web Speech API (speech-to-text), speechSynthesis (spoken answers), Wake Lock; a pure, unit-tested command parser |
+| Tests | Vitest + `fake-indexeddb`: 78 tests across 5 suites |
 | Hosting | Netlify (static) |
 
 ## Key engineering decisions
@@ -57,6 +60,8 @@ Full screen-by-screen details: [docs/FEATURES.md](docs/FEATURES.md)
 **Progress-based rotation.** The workout for a day isn't fixed to a date. A gym day you train keeps its workout permanently, a missed day doesn't advance the rotation, and **Skip** advances it on purpose (and can be undone). Future days are projected from today, so the Calendar and Plan screens always agree.
 
 **Sparse storage.** A day record only exists once something is entered, and it is deleted if you clear the day back to its defaults. Set rows you never touched aren't stored.
+
+**Voice parsing is a pure function.** The speech engine only turns audio into text; `parseCommand` turns that text into a command (set, undo, question…) and is covered by unit tests for Hindi numbers, mishearings and exercise names. Exercise names are matched against today's workout first, then the full library, and a lone word only as a last resort, so "leg curl" can't land on "Hanging leg raise". On phones the waveform follows the speech engine instead of reading the mic itself, because a second mic reader stops Android from hearing words.
 
 **Demo mode is fully isolated.** It uses a separate IndexedDB database (`lean-log-demo`), so real data is never read or written while demo mode is on.
 
@@ -93,9 +98,10 @@ Voice uses the browser's built-in Web Speech API (Chrome on Android/desktop, Saf
 
 ```
 src/lib/          types, date helpers, program (exercises, templates, rotation),
-                  calc (pure math + tests), db (Dexie), backup, sample data, store, router
+                  calc (pure math + tests), db (Dexie), backup, sample data, store, router,
+                  voice (command parser + tests), speech (browser speech APIs), muscles
 src/screens/      Today, Calendar, Progress, Plan, Profile, Settings
-src/components/   icons, UI primitives, SVG charts, rest timer
+src/components/   icons, UI primitives, SVG charts, rest timer, voice bar + waveform, first-run setup
 scripts/          make-icons.mjs: generates PWA icons with no dependencies
 docs/             feature details and screenshots
 ```
