@@ -4,7 +4,7 @@ import { allExercises, exerciseName, getExercise, isTimed } from '../lib/program
 import { useStore } from '../lib/store';
 import { muscleOf } from '../lib/muscles';
 import { bestCommand, suspicious, type Command, type DailyField } from '../lib/voice';
-import { keepAwake, listen, speak, speechSupported, type ListenError } from '../lib/speech';
+import { keepAwake, listen, phoneWaveBroke, speak, speechSupported, type ListenError } from '../lib/speech';
 import { bestE1RM, dayVolume, fmtKg, isLogged, loggedSetCount, topSet } from '../lib/calc';
 import { lastSession, sessionsFor } from '../lib/logs';
 import { fmtShort } from '../lib/date';
@@ -74,7 +74,7 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
   const buzz = () => navigator.vibrate?.(30);
   const speakingAt = useRef(0);
   const soundOn = useRef(false);
-  const speaking = useCallback(() => soundOn.current || performance.now() - speakingAt.current < 450, []);
+  const speaking = useCallback(() => soundOn.current || performance.now() - speakingAt.current < 700, []);
   // Success toasts fade on their own; questions and warnings stay until dealt with.
   useEffect(() => {
     if (!toast || toast.tone !== 'ok' || confirm) return;
@@ -395,13 +395,15 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         setListening(false);
         setInterim('');
         if (e === 'aborted') return;
+        // The live waveform may have taken the mic from the speech engine: stop doing that on this phone.
+        if (e === 'audio-capture') phoneWaveBroke();
         setError(
           e === 'not-allowed'
             ? 'Microphone blocked. Allow the mic for this site in your browser settings.'
             : e === 'network'
               ? 'Voice needs internet in this browser (speech is processed by your browser’s service).'
               : e === 'audio-capture'
-                ? 'No microphone found.'
+                ? 'Couldn’t use the microphone. Tap the mic to try again.'
                 : 'Voice stopped. Tap the mic to try again.',
         );
       });

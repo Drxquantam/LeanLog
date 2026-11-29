@@ -151,6 +151,9 @@ export function numberize(text: string): Tok[] {
 
 /* ---- Exercises ---- */
 
+/** "Pushdown" as speech engines often hear it, especially with an Indian accent. */
+const PUSHDOWN = ['pushdown', 'push down', 'pushdowns', 'push downs', 'pushed down', 'push dawn', 'push town', 'quote down', 'coat down', 'boat down', 'posh down', 'bush down', 'push don'];
+
 const SYNONYMS: Record<string, string[]> = {
   'flat-db-press': ['flat bench', 'bench press', 'flat press', 'flat dumbbell press', 'dumbbell press'],
   'incline-db-press': ['incline press', 'incline bench', 'incline dumbbell press'],
@@ -171,7 +174,7 @@ const SYNONYMS: Record<string, string[]> = {
   'walking-lunge': ['lunge', 'lunges'],
   'leg-curl': ['leg curl', 'hamstring curl'],
   'standing-calf-raise': ['calf raise', 'calf raises', 'calves', 'calf'],
-  'rope-pushdown': ['rope pushdown', 'rope push down', 'rope'],
+  'rope-pushdown': ['rope pushdown', 'rope push down', 'rope', ...PUSHDOWN],
   'overhead-db-extension': ['overhead extension', 'tricep extension', 'triceps extension', 'overhead'],
   'machine-or-flat-press': ['machine press', 'chest press'],
   'cable-crossover': ['crossover', 'cross over', 'crossovers'],
@@ -191,7 +194,7 @@ const SYNONYMS: Record<string, string[]> = {
   'leg-extension': ['leg extension', 'leg extensions'],
   'seated-calf-raise': ['seated calf', 'seated calf raise'],
   'skull-crusher': ['skull crusher', 'skull crushers', 'skull'],
-  'triceps-pushdown': ['tricep pushdown', 'triceps pushdown', 'pushdown', 'push down'],
+  'triceps-pushdown': ['tricep pushdown', 'triceps pushdown', ...PUSHDOWN],
   'hanging-leg-raise': ['leg raise', 'leg raises', 'hanging leg raise'],
   'cable-crunch': ['crunch', 'crunches', 'cable crunch'],
   plank: ['plank', 'planks'],
@@ -215,34 +218,66 @@ function aliasesOf(e: VoiceExercise): string[] {
 
 const GENERIC = new Set(['leg', 'legs', 'arm', 'arms', 'one', 'single', 'wide', 'close', 'press', 'raise', 'curl', 'curls', 'row', 'db', 'or', 'and', 'with', 'the', 'each', 'side', 'cable', 'seated', 'machine', 'dumbbell']);
 
+/** Rough word stem so "angle"/"angled", "crusher"/"crushers", "lunge"/"lunges" compare equal. */
+export function stem(w: string): string {
+  if (w.length < 4 || /\d/.test(w)) return w;
+  let x = w;
+  if (x.endsWith('es') && !x.endsWith('sses')) x = x.slice(0, -2);
+  else if (x.endsWith('ed')) x = x.slice(0, -2);
+  else if (x.endsWith('s') && !x.endsWith('ss')) x = x.slice(0, -1);
+  if (x.length > 3 && x.endsWith('e')) x = x.slice(0, -1);
+  return x;
+}
+
+/** Where the words of `alias` appear in `words` (both stemmed), as [start, end), or null. */
+function findWords(words: string[], alias: string[]): [number, number] | null {
+  for (let i = 0; i + alias.length <= words.length; i++) {
+    if (alias.every((a, k) => words[i + k] === a)) return [i, i + alias.length];
+  }
+  return null;
+}
+
 /** Find the exercise named in the text (longest alias wins, else a word unique to one exercise). */
-export function matchExercise(text: string, exercises: VoiceExercise[], allowWord = true): { id: string; rest: string } | null {
-  let best: { id: string; alias: string } | null = null;
+export function matchExercise(text: string, exercises: VoiceExercise[], allowWord = true): { id: string; rest: string; alias: string } | null {
+  const raw = text.split(' ').filter(Boolean);
+  const words = raw.map(stem);
+  const without = (from: number, to: number) => [...raw.slice(0, from), ...raw.slice(to)].join(' ');
+  let best: { id: string; alias: string; at: [number, number] } | null = null;
   for (const e of exercises) {
     for (const a of aliasesOf(e)) {
-      const re = new RegExp(`(^|\\s)${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
-      if (re.test(text) && (!best || a.length > best.alias.length)) best = { id: e.id, alias: a };
+      const aw = a.split(' ').map(stem);
+      const at = findWords(words, aw);
+      if (at && (!best || a.length > best.alias.length)) best = { id: e.id, alias: a, at };
     }
   }
-  if (best) return { id: best.id, rest: text.replace(best.alias, ' ').replace(/\s+/g, ' ').trim() };
+  if (best) return { id: best.id, alias: best.alias, rest: without(best.at[0], best.at[1]) };
   if (!allowWord) return null;
   // A word that only one of today's exercises has ("incline", "lateral", "hammer").
-  const words = new Map<string, Set<string>>();
+  const unique = new Map<string, Set<string>>();
   for (const e of exercises) {
     for (const w of normalize(e.name.replace(/\(.*?\)/g, ' ')).split(/[\s/]+/)) {
       if (w.length < 3 || GENERIC.has(w)) continue;
-      if (!words.has(w)) words.set(w, new Set());
-      words.get(w)?.add(e.id);
+      const k = stem(w);
+      if (!unique.has(k)) unique.set(k, new Set());
+      unique.get(k)?.add(e.id);
     }
   }
-  for (const tok of text.split(' ')) {
-    const ids = words.get(tok);
-    if (ids && ids.size === 1) {
-      const id = [...ids][0] as string;
-      return { id, rest: text.replace(new RegExp(`(^|\\s)${tok}(\\s|$)`), ' ').replace(/\s+/g, ' ').trim() };
-    }
+  for (let i = 0; i < words.length; i++) {
+    const ids = unique.get(words[i] as string);
+    if (ids && ids.size === 1) return { id: [...ids][0] as string, alias: raw[i] as string, rest: without(i, i + 1) };
   }
   return null;
+}
+
+/**
+ * A library exercise was named, but today's workout has one whose name contains that name
+ * ("leg press" while today lists "Angled leg press"): that's almost certainly the one meant.
+ */
+function preferToday(hit: { id: string; rest: string; alias: string }, exercises: VoiceExercise[]): { id: string; rest: string; alias: string } {
+  if (exercises.some((e) => e.id === hit.id)) return hit;
+  const aw = hit.alias.split(' ').map(stem);
+  const holders = exercises.filter((e) => aliasesOf(e).some((a) => findWords(a.split(' ').map(stem), aw)));
+  return holders.length === 1 ? { ...hit, id: (holders[0] as VoiceExercise).id } : hit;
 }
 
 /* ---- Commands ---- */
@@ -315,11 +350,11 @@ export function parseCommand(transcript: string, exercises: VoiceExercise[], lib
   const text = normalize(transcript);
   if (!text) return { kind: 'unknown' };
   // Full names first (today's workout, then the whole library); a lone distinctive word only as a last resort.
-  const ex =
-    matchExercise(text, exercises, false) ??
-    (library.length ? matchExercise(text, library, false) : null) ??
-    matchExercise(text, exercises) ??
-    (library.length ? matchExercise(text, library) : null);
+  const fromLibrary = (allowWord: boolean) => {
+    const hit = library.length ? matchExercise(text, library, allowWord) : null;
+    return hit ? preferToday(hit, exercises) : null;
+  };
+  const ex = matchExercise(text, exercises, false) ?? fromLibrary(false) ?? matchExercise(text, exercises) ?? fromLibrary(true);
   const rest = ex ? ex.rest : text;
   const tokens = numberize(rest);
   const numbers = tokens.filter((t): t is number => typeof t === 'number');

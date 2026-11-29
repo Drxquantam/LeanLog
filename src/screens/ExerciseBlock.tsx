@@ -20,9 +20,11 @@ interface Props {
   onEdit?: (exerciseId: string) => void;
   /** Voice logging fills this exercise next. */
   focused?: boolean;
+  /** Shows a remove button (for exercises logged outside the plan). */
+  onRemove?: (exerciseId: string) => void;
 }
 
-function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, onSetLogged, onEdit, focused }: Props) {
+function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, onSetLogged, onEdit, focused, onRemove }: Props) {
   const [activeRow, setActiveRow] = useState<number | null>(null);
   const ex = getExercise(p.exerciseId);
   const timed = isTimed(p.exerciseId);
@@ -86,6 +88,11 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
           {onEdit && (
             <button type="button" onClick={() => onEdit(p.exerciseId)} className="-mr-2 grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-raised hover:text-fg" aria-label={`Edit ${name}`}>
               <Icon name="edit" size={18} />
+            </button>
+          )}
+          {onRemove && (
+            <button type="button" onClick={() => onRemove(p.exerciseId)} className="-mr-2 grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-raised hover:text-fg" aria-label={`Remove ${name} from this day`}>
+              <Icon name="close" size={18} />
             </button>
           )}
         </div>

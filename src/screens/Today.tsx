@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { HiitLog, LogDay, Machine, SetEntry, TemplateId, WalkLog } from '../lib/types';
 import { useStore } from '../lib/store';
-import { ROTATION, TEMPLATES, cardioLabel, carriedFrom, isClosedDay, prescriptions, plannedSetCount, scheduledTemplate } from '../lib/program';
+import { ROTATION, TEMPLATES, cardioLabel, carriedFrom, exerciseName, isClosedDay, prescriptions, plannedSetCount, scheduledTemplate } from '../lib/program';
 import { WorkoutEditing, type EditTarget, type PickTarget } from './WorkoutEditing';
 import { dayVolume, didTrain, fmtInt, isPR, loggedSetCount } from '../lib/calc';
 import { SHIELDS_PER_MONTH, canShield, nextWorkout, sessionsFor, shieldsLeft } from '../lib/logs';
@@ -52,6 +52,19 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
 
   const update = useCallback((fn: (l: LogDay) => LogDay) => updateLog(date, fn), [updateLog, date]);
   const onSets = useCallback((id: string, sets: SetEntry[]) => update((l) => ({ ...l, ex: { ...l.ex, [id]: sets } })), [update]);
+  const removeExtra = useCallback(
+    (id: string) => {
+      const name = exerciseName(id);
+      if (!window.confirm(`Remove ${name} and its sets from this day?`)) return;
+      update((l) => {
+        const ex = { ...l.ex };
+        delete ex[id];
+        return { ...l, ex };
+      });
+      setFocusPick((f) => (f === id ? null : f));
+    },
+    [update],
+  );
   const onSetLogged = useCallback(() => {
     if (settings.restTimer) setTimer({ endsAt: Date.now() + settings.restSeconds * 1000, total: settings.restSeconds });
   }, [settings.restTimer, settings.restSeconds]);
@@ -156,10 +169,10 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
             <>
               <div className="px-4 sm:px-6 pt-6 pb-1 hairline">
                 <h2 className="display text-[24px] font-semibold uppercase tracking-wide">Also logged</h2>
-                <p className="text-[12.5px] text-muted">No longer in this workout’s plan. Kept so nothing you logged is lost.</p>
+                <p className="text-[12.5px] text-muted">Not in this workout’s plan. Tap × to remove one you added by mistake.</p>
               </div>
               {extras.map((p) => (
-                <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} />
+                <ExerciseBlock key={p.exerciseId} date={date} p={p} sets={log.ex[p.exerciseId]} logs={logs} baseline={settings.baselines[p.exerciseId]} onChange={onSets} onSetLogged={onSetLogged} onRemove={removeExtra} focused={voiceFocus === p.exerciseId} />
               ))}
             </>
           )}

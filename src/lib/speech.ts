@@ -14,6 +14,8 @@ interface Recognizer {
   onresult: ((e: RecEvent) => void) | null;
   onsoundstart: (() => void) | null;
   onsoundend: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -50,6 +52,8 @@ export function listen(lang: string, onInterim?: (text: string) => void, onSound
   rec.continuous = false;
   rec.onsoundstart = () => onSound?.(true);
   rec.onsoundend = () => onSound?.(false);
+  rec.onspeechstart = () => onSound?.(true);
+  rec.onspeechend = () => onSound?.(false);
   let finals: string[] = [];
   let failed: ListenError | null = null;
   const result = new Promise<string[]>((resolve, reject) => {
@@ -125,19 +129,38 @@ export function keepAwake(): () => void {
   };
 }
 
+const NO_PHONE_MIC = 'leanlog.noPhoneWave';
+const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isIOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+/** Called when reading the mic for the waveform broke speech recognition: never try again on this phone. */
+export function phoneWaveBroke(): void {
+  try {
+    if (isPhone()) localStorage.setItem(NO_PHONE_MIC, '1');
+  } catch {
+    /* storage blocked: we'll just try again next time */
+  }
+}
+
 /**
- * Live microphone loudness for the waveform, 0–1 per bar. On phones the speech engine owns the mic,
- * so a second capture can break recognition there; phones get `null` and the waveform animates from
- * speech activity instead.
+ * Live microphone loudness for the waveform, 0–1 per bar, or null when it isn't available.
+ * iPhones never share the mic with the speech engine, so they get null. Android usually does;
+ * if it ever breaks recognition, `phoneWaveBroke()` turns it off for that phone.
  */
 export async function micLevels(bars: number): Promise<{ read(): number[]; stop(): void } | null> {
-  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !navigator.mediaDevices?.getUserMedia) return null;
+  if (!navigator.mediaDevices?.getUserMedia || isIOS()) return null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (isPhone() && localStorage.getItem(NO_PHONE_MIC)) return null;
+  } catch {
+    /* ignore */
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const ctx = new AudioContext();
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.75;
+    analyser.smoothingTimeConstant = 0.6;
     ctx.createMediaStreamSource(stream).connect(analyser);
     const data = new Uint8Array(analyser.frequencyBinCount);
     // Voice sits in the lower bins; spread them across the bars.

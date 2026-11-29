@@ -69,6 +69,29 @@ describe('exercises outside the plan', () => {
   });
 });
 
+describe('names heard slightly differently', () => {
+  const lib = Object.values(EXERCISES).map((e) => ({ id: e.id, name: e.name }));
+  const legsB = day('LT-B');
+  const legsA = day('LT-A');
+  it('"pushdown" misheard as "quote down" goes to that day\'s pushdown', () => {
+    expect(parseCommand('quote down 20 kg 12 reps', legsB, lib)).toMatchObject({ kind: 'set', exerciseId: 'triceps-pushdown', w: 20, r: 12 });
+    expect(parseCommand('tricep quote down 20 kg 12 reps', legsB, lib)).toMatchObject({ exerciseId: 'triceps-pushdown' });
+    expect(parseCommand('quote down 20 kg 12 reps', legsA, lib)).toMatchObject({ exerciseId: 'rope-pushdown' });
+    expect(parseCommand('pushdown 20 kg 12 reps', legsA, lib)).toMatchObject({ exerciseId: 'rope-pushdown' });
+  });
+  it('plurals and -ed endings still match', () => {
+    expect(parseCommand('skull crushers 15 kg 10 reps', legsB, lib)).toMatchObject({ exerciseId: 'skull-crusher', w: 15, r: 10 });
+    expect(parseCommand('leg extensions 40 kg 12 reps', legsB, lib)).toMatchObject({ exerciseId: 'leg-extension' });
+  });
+  it('a name inside one of today\'s exercises picks today\'s, not the library one', () => {
+    const today = [...legsB.filter((e) => e.id !== 'leg-press'), { id: 'c-angled', name: 'Angled leg press' }];
+    expect(parseCommand('angled leg press 30 kg 10 reps', today, lib)).toMatchObject({ exerciseId: 'c-angled', w: 30, r: 10 });
+    expect(parseCommand('angle leg press 30 kg 10 reps', today, lib)).toMatchObject({ exerciseId: 'c-angled' });
+    expect(parseCommand('leg press 30 kg 10 reps', today, lib)).toMatchObject({ exerciseId: 'c-angled' });
+    expect(parseCommand('angled leg press 30 kg 10 reps', legsB, lib)).toMatchObject({ exerciseId: 'leg-press' });
+  });
+});
+
 describe('other commands', () => {
   it('undo, same, next, finish', () => {
     expect(parseCommand('undo', chest).kind).toBe('undo');
