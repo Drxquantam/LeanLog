@@ -1,5 +1,5 @@
 /** Gym streak, card tiers and quote of the day. Pure functions, unit-tested. */
-import type { LogDay } from './types';
+import type { LogDay, Pause } from './types';
 import { addDays, diffDays } from './date';
 import { isWorkoutDay } from './logs';
 import { scheduledTemplate } from './program';
@@ -18,7 +18,7 @@ export interface StreakStats {
   trainedToday: boolean;
 }
 
-export function streakStats(byDate: Map<string, LogDay>, today: string): StreakStats {
+export function streakStats(byDate: Map<string, LogDay>, today: string, pauses?: readonly Pause[]): StreakStats {
   const dates = [...byDate.keys()].filter((d) => d <= today).sort();
   const first = dates[0];
   if (!first) return { current: 0, best: 0, total: 0, since: null, trainedToday: false };
@@ -36,6 +36,7 @@ export function streakStats(byDate: Map<string, LogDay>, today: string): StreakS
     const tpl = log?.templateId ?? scheduledTemplate(d);
     if (tpl === 'REST') continue; // gym closed or planned rest: never breaks the streak
     if (log?.shield) continue; // Streak Shield: the run survives, but the day doesn't add to it
+    if (pauses?.some((p) => d >= p.from && (p.to === null || d <= p.to))) continue; // on a break (travel, sick, shaadi)
     if (d === today) continue; // still time to train today
     run = 0;
   }

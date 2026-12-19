@@ -1,4 +1,5 @@
-import type { BlockId, Exercise, Prescription, ProgramOverrides, Settings, Template, TemplateId } from './types';
+import type { BlockId, Exercise, Prescription, ProgramOverrides, SetEntry, Settings, Template, TemplateId } from './types';
+import { fmtKg, fmtSet } from './calc';
 import { addDays, diffDays, weekdayMon } from './date';
 
 const ex = (id: string, name: string, extra: Partial<Exercise> = {}): Exercise => ({ id, name, kind: 'reps', ...extra });
@@ -49,6 +50,17 @@ export const EXERCISES: Record<string, Exercise> = Object.fromEntries(
     ex('hanging-leg-raise', 'Hanging leg raise', { bodyweight: true }),
     ex('cable-crunch', 'Cable crunch'),
     ex('plank', 'Plank', { kind: 'timed', bodyweight: true }),
+    // Not in the default split: for the picker, voice and your own workouts.
+    ex('push-up', 'Push-ups', { bodyweight: true }),
+    ex('pull-up', 'Pull-ups', { bodyweight: true }),
+    ex('chin-up', 'Chin-ups', { bodyweight: true }),
+    ex('dips', 'Dips', { bodyweight: true }),
+    ex('bodyweight-squat', 'Bodyweight squats', { bodyweight: true }),
+    ex('burpee', 'Burpees', { bodyweight: true }),
+    ex('running', 'Running', { kind: 'cardio' }),
+    ex('cycling', 'Cycling', { kind: 'cardio' }),
+    ex('rowing-machine', 'Rowing machine', { kind: 'cardio' }),
+    ex('skipping', 'Skipping rope', { kind: 'cardio' }),
   ].map((e) => [e.id, e]),
 );
 
@@ -308,6 +320,37 @@ export function isTimed(id: string): boolean {
   return getExercise(id)?.kind === 'timed';
 }
 
+/** Minutes (and optional km) instead of weight × reps. */
+export function isCardio(id: string): boolean {
+  return getExercise(id)?.kind === 'cardio';
+}
+
+export function isBodyweight(id: string): boolean {
+  return getExercise(id)?.bodyweight === true;
+}
+
+/** Minutes as "25 min" or "1 h 5 min"; decimals become seconds ("12.5" → "12:30"). */
+export function fmtMinutes(min: number): string {
+  if (min >= 60) return `${Math.floor(min / 60)} h ${Math.round(min % 60)} min`;
+  const whole = Math.floor(min);
+  const sec = Math.round((min - whole) * 60);
+  return sec ? `${whole}:${String(sec).padStart(2, '0')} min` : `${whole} min`;
+}
+
+/** Pace in min/km, e.g. "5:42 /km". */
+export function fmtPace(min: number, km: number): string {
+  const p = min / km;
+  const m = Math.floor(p);
+  const s = Math.round((p - m) * 60);
+  return s === 60 ? `${m + 1}:00 /km` : `${m}:${String(s).padStart(2, '0')} /km`;
+}
+
+/** A logged set the way people read it, for any kind of exercise. */
+export function fmtSetFor(id: string, s: SetEntry): string {
+  if (isCardio(id)) return `${fmtMinutes(s.r ?? 0)}${s.d ? ` · ${fmtKg(s.d)} km` : ''}`;
+  return fmtSet(s, isTimed(id));
+}
+
 export function cardioLabel(id: TemplateId): string {
   const c = TEMPLATES[id].cardio;
   return c === 'hiit' ? 'HIIT 15 min' : c === 'incline' ? 'Incline walk' : c === 'easy-walk' ? 'Easy walk' : '';
@@ -334,4 +377,6 @@ export const DEFAULT_SETTINGS: Settings = {
   setupDone: false,
   voiceLang: 'en-IN',
   voiceReplies: true,
+  weeklyGoals: [],
+  pauses: [],
 };

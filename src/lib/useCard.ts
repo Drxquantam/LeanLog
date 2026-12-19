@@ -11,12 +11,12 @@ export interface CardData extends StreakStats {
 
 /** Streak, tier and this week's workout count, derived from the log. */
 export function useCard(today: string): CardData {
-  const { byDate } = useStore();
+  const { byDate, settings } = useStore();
   return useMemo(() => {
-    const s = streakStats(byDate, today);
+    const s = streakStats(byDate, today, settings.pauses);
     const monday = startOfWeek(today);
     let week = 0;
     for (const [d, l] of byDate) if (d >= monday && d <= today && isWorkoutDay(l)) week++;
     return { ...s, tier: tierFor(s.best), week };
-  }, [byDate, today]);
+  }, [byDate, today, settings.pauses]);
 }

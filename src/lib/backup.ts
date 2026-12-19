@@ -33,7 +33,8 @@ const MACHINES: Machine[] = ['bike', 'rower', 'treadmill'];
 
 function parseSet(v: unknown): SetEntry {
   if (!isObj(v)) throw new Error('Invalid set');
-  return { w: num(v.w), r: num(v.r) };
+  const d = num(v.d);
+  return d !== null && d > 0 ? { w: num(v.w), r: num(v.r), d } : { w: num(v.w), r: num(v.r) };
 }
 
 function parseHiit(v: unknown): HiitLog {
@@ -100,6 +101,16 @@ function parseSettings(v: unknown): Settings {
   if (typeof o.scheduleVersion === 'number') partial.scheduleVersion = o.scheduleVersion;
   if (Array.isArray(o.offDays)) partial.offDays = cleanOffDays(o.offDays.filter((d): d is number => typeof d === 'number'));
   if (typeof o.startSlot === 'number' && Number.isInteger(o.startSlot) && o.startSlot >= 0 && o.startSlot < 6) partial.startSlot = o.startSlot;
+  if (Array.isArray(o.weeklyGoals)) {
+    partial.weeklyGoals = o.weeklyGoals
+      .filter((g): g is { week: string; goal: number } => isObj(g) && typeof g.week === 'string' && isValidKey(g.week) && typeof g.goal === 'number' && g.goal >= 1 && g.goal <= 7)
+      .map((g) => ({ week: g.week, goal: Math.round(g.goal) }));
+  }
+  if (Array.isArray(o.pauses)) {
+    partial.pauses = o.pauses
+      .filter((x): x is { from: string; to: string | null; reason: string } => isObj(x) && typeof x.from === 'string' && isValidKey(x.from) && (x.to === null || (typeof x.to === 'string' && isValidKey(x.to))))
+      .map((x) => ({ from: x.from, to: x.to, reason: typeof x.reason === 'string' ? x.reason.slice(0, 20) : 'other' }));
+  }
   // Backups from before the first-run setup existed count as set up.
   partial.setupDone = typeof o.setupDone === 'boolean' ? o.setupDone : true;
   if (isObj(o.baselines)) {
@@ -117,7 +128,7 @@ function parseSettings(v: unknown): Settings {
     const c: Settings['customExercises'] = {};
     for (const [k, val] of Object.entries(o.customExercises)) {
       if (isObj(val) && typeof val.name === 'string' && val.name.trim()) {
-        c[k] = { id: k, name: val.name.slice(0, 60), kind: val.kind === 'timed' ? 'timed' : 'reps', ...(val.bodyweight === true ? { bodyweight: true } : {}) };
+        c[k] = { id: k, name: val.name.slice(0, 60), kind: val.kind === 'timed' || val.kind === 'cardio' ? val.kind : 'reps', ...(val.bodyweight === true ? { bodyweight: true } : {}), ...(typeof val.muscle === 'string' ? { muscle: val.muscle.slice(0, 30) } : {}) };
       }
     }
     partial.customExercises = c;

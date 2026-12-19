@@ -18,8 +18,14 @@ Every gym app I tried either needed an account, showed ads, or took too many tap
 
 - **Voice logging (Hindi, English, Hinglish):** tap the mic and say "bees kilo dus reps", "20 kg 10 reps", "same again", "next" or "undo", or ask "last weight on flat press?" / "progress kya hai?". While it listens, a small pill shows a live waveform and the words as they're heard. It fills the next empty set, buzzes to confirm (answers to questions are spoken, through earbuds if connected) and starts the rest timer.
   - **Say an exercise name to switch to it:** "leg curl 30 kg 12" logs to Leg curl even on a day that doesn't plan it, adding it under **Also logged**. You can remove it there with ×. A name it doesn't know asks before creating a new exercise. Common mishearings are handled: "quote down" counts as pushdown, and "angle"/"angled" or plurals still match.
+  - **Ask about your lifts:** "flat press PR" / "sabse zyada kitna?" gives your best set ever, "what was the rep range last time?" reads back last session's reps, and "show lat pulldown progress" / "graph dikhao" opens that lift's chart in Progress. Say "this exercise" (or no name) and it uses the one on screen.
   - **Safety:** numbers that don't fit your history ("120 kg?") are confirmed before saving, every voice entry has Undo, and the screen stays awake while you train.
-- **Muscle map:** each day's exercises are grouped by body part (Chest, Back, Biceps…), and every exercise shows what it hits (upper chest, side delts, lats, mid back, biceps long head…).
+- **Weekly streak with your own goal:** pick how many workouts a week you can keep up (say 4). Hit it and the streak grows by a week; rest days and one bad day never matter. You start with a **Week Freeze** and earn another every 4 weeks hit (hold 2); a missed week uses one automatically. Going away? **Take a break** (travel, sick, shaadi, exams): the week's goal shrinks to match, a full week away doesn't count, and break days also protect the daily streak. The week you start in only counts from your first workout.
+- **PR share cards:** beat your best and the PR badge on the exercise turns into a share button. You get a 1080×1920 card with the lifter figure at the top of the rep, the set, how much you beat your old best by, the muscles it hit and your streak, ready for WhatsApp status or Instagram stories. Works for weighted lifts (estimated 1RM), bodyweight moves (most reps) and holds (longest time).
+- **Animated exercise demos:** every exercise has a small looping figure showing the movement (press, row, pulldown, curl, squat, lunge, run…), with the working body parts glowing. It's drawn by a tiny 2D figure engine (`src/lib/poses.ts`): a jointed skeleton posed by keyframes, with 2-bone IK so hands stay on the bar and feet stay on the floor. Pure SVG, one shared animation clock, only figures on screen move, and it stays still if the phone asks for reduced motion.
+- **Bodyweight and cardio done properly:** push-ups, pull-ups, dips and leg raises log reps only (tap **+ kg** for a belt or vest). Running, cycling, rowing and skipping log **minutes and km**, with a start/stop timer that keeps counting with the screen off, and show your pace. Say "running 30 minutes 5 km" by voice. New exercises can be kg × reps, reps only, seconds or minutes.
+- **Muscle map with a body diagram:** every exercise has a small front/back body figure with its main muscle lit up and the helper muscles lit lightly. Tap it for the full front-and-back view. The top of each workout shows one figure with everything that day trains. Exercises you add get a muscle too: it's guessed from the name ("Curl (EZ grip)" → biceps) and you can change it when you create the exercise or later from the body map.
+- **Wrapped (month and year):** three story-sized cards you can share to Instagram or WhatsApp: **The grind** (workouts, a calendar of the days you trained, sets, tonnes lifted, best streak), **Top lifts** (your top 5 lifts and top muscle, with the body figure) and **Gym personality** (PR Hunter, Leg Day Loyalist, Back Attack… with records broken, heaviest lift, weight change and steps). It shows up on Today at month end and the start of the next month, and any month or year can be opened from Profile.
 - **Fast logging:** today's workout comes up automatically from the rotation. Each exercise shows what you lifted last time, so a set takes two taps. **Copy last** refills a whole exercise.
 - **Rotation that adapts:** a 6-day split (CS-A → BB-A → LT-A → CS-B → BB-B → LT-B). If you miss a day, the same workout waits for you instead of being skipped. On first open it asks which days your gym is off and what you're training today, so friends join mid-cycle. **Switch** lets you do a different workout and the rotation follows, and after a break you can restart from Chest.
 - **Progress charts:** estimated 1RM and volume per lift, a 7-day weight average with weekly rate of change, steps, calories and HIIT, all as hand-drawn SVG charts.
@@ -46,7 +52,7 @@ Full screen-by-screen details: [docs/FEATURES.md](docs/FEATURES.md)
 | Storage | IndexedDB via Dexie 4 |
 | Charts | Custom SVG, no chart library |
 | Voice | Web Speech API (speech-to-text), speechSynthesis (spoken answers), Wake Lock; a pure, unit-tested command parser |
-| Tests | Vitest + `fake-indexeddb`: 78 tests across 5 suites |
+| Tests | Vitest + `fake-indexeddb`: 134 tests across 11 suites |
 | Hosting | Netlify (static) |
 
 ## Key engineering decisions
@@ -99,9 +105,11 @@ Voice uses the browser's built-in Web Speech API (Chrome on Android/desktop, Saf
 ```
 src/lib/          types, date helpers, program (exercises, templates, rotation),
                   calc (pure math + tests), db (Dexie), backup, sample data, store, router,
-                  voice (command parser + tests), speech (browser speech APIs), muscles
+                  voice (command parser + tests), speech (browser speech APIs), muscles, poses (exercise animation engine), weekly (weekly streak), pr,
+                  wrapped (month/year stats + tests), wrappedCanvas (share cards)
 src/screens/      Today, Calendar, Progress, Plan, Profile, Settings
-src/components/   icons, UI primitives, SVG charts, rest timer, voice bar + waveform, first-run setup
+src/components/   icons, UI primitives, SVG charts, rest timer, voice bar + waveform, first-run setup,
+                  body map + muscle sheet, Wrapped viewer
 scripts/          make-icons.mjs: generates PWA icons with no dependencies
 docs/             feature details and screenshots
 ```

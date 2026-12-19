@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LogDay, Prescription, SetEntry, Settings } from '../lib/types';
-import { allExercises, exerciseName, getExercise, isTimed } from '../lib/program';
+import { allExercises, exerciseName, fmtPace, fmtSetFor, getExercise, isCardio, isTimed } from '../lib/program';
 import { useStore } from '../lib/store';
 import { muscleOf } from '../lib/muscles';
-import { bestCommand, suspicious, type Command, type DailyField } from '../lib/voice';
+import { bestCommand, cardioNumbers, suspicious, type Command, type DailyField } from '../lib/voice';
 import { keepAwake, listen, phoneWaveBroke, speak, speechSupported, type ListenError } from '../lib/speech';
-import { bestE1RM, dayVolume, fmtKg, isLogged, loggedSetCount, topSet } from '../lib/calc';
+import { bestE1RM, dayVolume, epley1RM, fmtKg, isLogged, loggedSetCount, topSet } from '../lib/calc';
 import { lastSession, sessionsFor } from '../lib/logs';
 import { fmtShort } from '../lib/date';
+import { navigate } from '../lib/router';
 import { Icon } from './Icon';
 import { Waveform } from './Waveform';
 
@@ -34,7 +35,7 @@ type Undo = { kind: 'sets'; exerciseId: string; prev: SetEntry[] | undefined } |
 
 const DAILY_LABEL: Record<DailyField, string> = { steps: 'Steps', cal: 'Calories', protein: 'Protein', weight: 'Body weight' };
 const say = (s: SetEntry, timed: boolean) => (timed ? `${s.r} seconds` : s.w !== null && s.w > 0 ? `${fmtKg(s.w)} by ${s.r}` : `${s.r} reps`);
-const show = (s: SetEntry, timed: boolean) => (timed ? `${s.r} sec` : s.w !== null && s.w > 0 ? `${fmtKg(s.w)} kg × ${s.r}` : `${s.r} reps`);
+const show = (s: SetEntry, timed: boolean) => (s.d || (s.w === null && !timed && (s.r ?? 0) % 1 !== 0) ? `${s.r} min${s.d ? ` · ${s.d} km` : ''}` : timed ? `${s.r} sec` : s.w !== null && s.w > 0 ? `${fmtKg(s.w)} kg × ${s.r}` : `${s.r} reps`);
 
 /** First exercise on screen that still has an empty set row. */
 export function firstOpen(items: Prescription[], log: LogDay): string | null {
@@ -194,6 +195,25 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
         }
         const id = target(cmd.exerciseId);
         if (!id) return;
+        if (isCardio(id)) {
+          const { min, km } = cardioNumbers(heard);
+          if (min === null || min <= 0) {
+            setToast({ heard, text: `${exerciseName(id)}: how many minutes?`, tone: 'warn' });
+            void reply('How many minutes?');
+            return;
+          }
+          const rows = rowsOf(id);
+          let i = rows.findIndex((x) => !isLogged(x));
+          if (i < 0) { rows.push({ w: null, r: null }); i = rows.length - 1; }
+          rows[i] = { w: null, r: min, ...(km ? { d: km } : {}) };
+          writeSets(id, rows);
+          onSetLogged();
+          const txt = fmtSetFor(id, rows[i]!) + (km ? ` · ${fmtPace(min, km)}` : '');
+          setToast({ heard, text: `${exerciseName(id)}: ${txt}`, tone: 'ok', undo: true });
+          onFocus(id);
+          buzz();
+          return;
+        }
         const timed = isTimed(id);
         const bw = getExercise(id)?.bodyweight === true;
         if (cmd.bare !== undefined) {
@@ -313,6 +333,54 @@ export function VoiceBar({ date, items, log, logs, settings, update, onSetLogged
           }
           setToast({ heard, text: `${name}, ${fmtShort(last.date)}: ${last.sets.map((s) => show(s, timed)).join(', ')}`, tone: 'ok' });
           void reply(`${name}, last time on ${fmtShort(last.date)}: ${last.sets.map((s) => say(s, timed)).join(', ')}.`);
+          return;
+        }
+        if (cmd.what === 'reps') {
+          const last = lastSession(ls, id, date);
+          if (!last) {
+            setToast({ heard, text: `No earlier ${name} sessions yet.`, tone: 'ok' });
+            void reply(`This is your first ${name}.`);
+            return;
+          }
+          const reps = last.sets.map((s) => s.r ?? 0).filter((r) => r > 0);
+          const lo = Math.min(...reps), hi = Math.max(...reps);
+          const unit = timed ? 'seconds' : 'reps';
+          const range = lo === hi ? `${lo} ${unit}` : `${lo} to ${hi} ${unit}`;
+          setToast({ heard, text: `${name}, ${fmtShort(last.date)}: ${range} · ${last.sets.map((s) => show(s, timed)).join(', ')}`, tone: 'ok' });
+          void reply(`${name}, last time: ${last.sets.length} sets of ${range}.`);
+          return;
+        }
+        // Every session including what is logged today.
+        const all = sessionsFor([...ls.filter((x) => x.date !== date), l], id);
+        if (cmd.what === 'pr') {
+          let best: { set: SetEntry; date: string; score: number } | null = null;
+          for (const se of all) {
+            for (const st of se.sets) {
+              if (!isLogged(st)) continue;
+              const score = timed || st.w === null || st.w <= 0 ? st.r ?? 0 : epley1RM(st.w, st.r ?? 0);
+              if (!best || score > best.score) best = { set: st, date: se.date, score };
+            }
+          }
+          if (!best) {
+            setToast({ heard, text: `No ${name} sets logged yet.`, tone: 'ok' });
+            void reply(`No ${name} sets logged yet.`);
+            return;
+          }
+          const when = best.date === date ? 'today' : fmtShort(best.date);
+          const est = !timed && best.set.w ? ` · est. 1-rep max ${fmtKg(Math.round(best.score * 2) / 2)} kg` : '';
+          setToast({ heard, text: `${name} PR: ${show(best.set, timed)} (${when})${est}`, tone: 'ok' });
+          void reply(`Your ${name} best is ${say(best.set, timed)}, ${best.date === date ? 'today' : `on ${fmtShort(best.date)}`}.`);
+          return;
+        }
+        if (cmd.what === 'chart') {
+          try {
+            sessionStorage.setItem('leanlog.progressLift', id);
+            sessionStorage.setItem('leanlog.progressTab', 'strength');
+          } catch { /* ignore */ }
+          const n = all.length;
+          setToast({ heard, text: `Opening ${name} progress · ${n} session${n === 1 ? '' : 's'}`, tone: 'ok' });
+          void reply(n ? `Here is your ${name} progress.` : `No ${name} sessions yet. Opening progress.`);
+          window.setTimeout(() => navigate({ name: 'progress' }), 600);
           return;
         }
         const sessions = sessionsFor(ls, id, date);

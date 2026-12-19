@@ -3,13 +3,18 @@ import type { HiitLog, LogDay, Machine, SetEntry, TemplateId, WalkLog } from '..
 import { useStore } from '../lib/store';
 import { ROTATION, TEMPLATES, cardioLabel, carriedFrom, exerciseName, isClosedDay, prescriptions, plannedSetCount, scheduledTemplate } from '../lib/program';
 import { WorkoutEditing, type EditTarget, type PickTarget } from './WorkoutEditing';
-import { dayVolume, didTrain, fmtInt, isPR, loggedSetCount } from '../lib/calc';
+import { dayVolume, didTrain, fmtInt, loggedSetCount } from '../lib/calc';
+import { prInfo } from '../lib/pr';
 import { SHIELDS_PER_MONTH, canShield, nextWorkout, sessionsFor, shieldsLeft } from '../lib/logs';
 import { diffDays, dowLong, fmtShort, fromKey, monthShort } from '../lib/date';
 import { href, navigate } from '../lib/router';
 import { ExerciseBlock } from './ExerciseBlock';
 import { VoiceBar, firstOpen } from '../components/VoiceBar';
-import { groupByRegion, muscleOf } from '../lib/muscles';
+import { groupByRegion, muscleOf, MUSCLE_NAME, type Muscle } from '../lib/muscles';
+import { BodyFigure } from '../components/BodyMap';
+import { WrappedBanner } from '../components/Wrapped';
+import { WeekStrip } from '../components/WeeklyStreak';
+import { pauseOn, reasonLabel } from '../lib/weekly';
 import { Icon } from '../components/Icon';
 import { NumField, ProgressBar, Segmented, Toggle } from '../components/ui';
 import { RestTimer, type TimerState } from '../components/RestTimer';
@@ -108,10 +113,10 @@ export function DayEditor({ date, today }: { date: string; today: string }) {
           {tpl.abs && <span className="chip">+ Abs</span>}
         </div>
         {tplId !== 'REST' && (
-          <p className="mt-3 text-[12.5px] text-muted">
-            <span className="font-medium text-fg">Hits:</span> {[...new Set(main.map((p) => muscleOf(p.exerciseId).target).filter(Boolean))].join(' · ')}
-          </p>
+          <WorkoutMuscles ids={main.map((p) => p.exerciseId)} />
         )}
+        {isToday && <WeekStrip today={today} />}
+        {isToday && <WrappedBanner today={today} />}
 
         {tplId !== 'REST' && !trained && date <= today && (
           <DayChoices date={date} today={today} log={log} tplId={tplId} carried={carried} nextInRotation={nextInRotation} update={update} />
@@ -224,7 +229,7 @@ function RestBlock({ date }: { date: string }) {
 function FinishBar({ log, logs, onToggle }: { log: LogDay; logs: LogDay[]; onToggle: (done: boolean) => void }) {
   const sets = loggedSetCount(log);
   const vol = dayVolume(log);
-  const prs = Object.entries(log.ex).filter(([id, s]) => isPR(s, sessionsFor(logs, id, log.date).map((x) => x.sets))).length;
+  const prs = Object.entries(log.ex).filter(([id, s]) => prInfo(id, s, sessionsFor(logs, id, log.date))).length;
   return (
     <div className="px-4 sm:px-6 pt-5 hairline">
       {log.done ? (
@@ -431,8 +436,9 @@ function DayChoices({ date, today, log, tplId, carried, nextInRotation, update }
   nextInRotation: TemplateId;
   update: (fn: (l: LogDay) => LogDay) => void;
 }) {
-  const { logs } = useStore();
+  const { logs, settings } = useStore();
   const [switching, setSwitching] = useState(false);
+  const away = pauseOn(date, settings.pauses);
   const left = shieldsLeft(logs, today);
   const month = MONTHS_LONG[Number(today.slice(5, 7)) - 1] ?? '';
   const shieldable = canShield(date, today, log);
@@ -453,6 +459,18 @@ function DayChoices({ date, today, log, tplId, carried, nextInRotation, update }
           <div className="text-muted">Your streak is safe. {tpl.short} still waits for your next gym day.</div>
         </div>
         <button type="button" className="btn-outline !min-h-[40px] !px-3 text-[13.5px]" onClick={() => update((l) => ({ ...l, shield: false }))}>Undo</button>
+      </div>
+    );
+  }
+
+  if (away && !log.skipped) {
+    return (
+      <div className="mt-4 flex items-center gap-3 rounded-2xl border border-dashed border-line px-4 py-3">
+        <Icon name="pause" className="text-muted shrink-0" />
+        <div className="flex-1 text-[13.5px]">
+          <div className="font-semibold">{reasonLabel(away.reason)} break</div>
+          <div className="text-muted">This day doesn’t count against your streaks. Train anyway and it still counts. {tpl.short} waits for you.</div>
+        </div>
       </div>
     );
   }
@@ -530,6 +548,31 @@ function DayChoices({ date, today, log, tplId, carried, nextInRotation, update }
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Today's workout at a glance: every muscle it trains, lit on a front and back figure. */
+function WorkoutMuscles({ ids }: { ids: string[] }) {
+  const main = new Set<Muscle>();
+  const help = new Set<Muscle>();
+  for (const id of ids) {
+    const m = muscleOf(id);
+    m.primary.forEach((x) => main.add(x));
+    m.secondary.forEach((x) => help.add(x));
+  }
+  main.forEach((x) => help.delete(x));
+  if (!main.size) return null;
+  const p = [...main], s = [...help];
+  return (
+    <div className="mt-3 flex items-center gap-3">
+      <div className="flex shrink-0 gap-1">
+        <BodyFigure view="front" primary={p} secondary={s} className="h-20 w-auto" label="Front: muscles trained today" />
+        <BodyFigure view="back" primary={p} secondary={s} className="h-20 w-auto" label="Back: muscles trained today" />
+      </div>
+      <p className="text-[12.5px] leading-relaxed text-muted">
+        <span className="font-medium text-fg">Hits:</span> {p.map((x) => MUSCLE_NAME[x]).join(' · ')}
+      </p>
     </div>
   );
 }

@@ -1,8 +1,14 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Baseline, LogDay, Prescription, SetEntry } from '../lib/types';
-import { getExercise, isTimed } from '../lib/program';
-import { muscleOf } from '../lib/muscles';
-import { fmtKg, fmtSet, isLogged, isPR } from '../lib/calc';
+import { fmtMinutes, fmtPace, fmtSetFor, getExercise, isCardio, isTimed } from '../lib/program';
+import { MuscleSheet, MuscleThumb } from '../components/MuscleSheet';
+import { ExerciseAnim } from '../components/ExerciseAnim';
+import { PRShare } from '../components/PRShare';
+import { prInfo } from '../lib/pr';
+import { useStore } from '../lib/store';
+import { weeklyStreak } from '../lib/weekly';
+import { fmtKg, isLogged } from '../lib/calc';
+import type { PRInfo } from '../lib/pr';
 import { sessionsFor } from '../lib/logs';
 import { fmtShort } from '../lib/date';
 import { NumField } from '../components/ui';
@@ -26,15 +32,22 @@ interface Props {
 
 function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, onSetLogged, onEdit, focused, onRemove }: Props) {
   const [activeRow, setActiveRow] = useState<number | null>(null);
+  const [bodyOpen, setBodyOpen] = useState(false);
   const ex = getExercise(p.exerciseId);
   const timed = isTimed(p.exerciseId);
   const bw = ex?.bodyweight === true;
+  const cardio = isCardio(p.exerciseId);
+  const [addKg, setAddKg] = useState(false);
   const name = ex?.name ?? p.exerciseId;
   const earlier = useMemo(() => sessionsFor(logs, p.exerciseId, date), [logs, p.exerciseId, date]);
   const last = earlier[earlier.length - 1] ?? null;
   const rows: SetEntry[] = stored ?? Array.from({ length: p.sets }, () => ({ w: null, r: null }));
   const loggedCount = rows.filter(isLogged).length;
-  const pr = useMemo(() => isPR(rows, earlier.map((s) => s.sets)), [rows, earlier]);
+  const pr = useMemo(() => prInfo(p.exerciseId, rows, earlier), [p.exerciseId, rows, earlier]);
+  const [sharing, setSharing] = useState(false);
+  // Bodyweight moves log reps only; the kg column comes back for weighted pull-ups/dips or when asked.
+  const showKg = !cardio && (!bw || addKg || rows.some((x) => (x.w ?? 0) > 0) || (last?.sets.some((x) => (x.w ?? 0) > 0) ?? false));
+  const cols = cardio ? 'grid-cols-[34px_1fr_1fr_auto]' : showKg ? 'grid-cols-[34px_1fr_1fr]' : 'grid-cols-[34px_1fr]';
 
   const placeholder = (i: number): SetEntry | null => {
     if (last) return last.sets[i] ?? last.sets[last.sets.length - 1] ?? null;
@@ -60,27 +73,30 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
   };
 
   const hint = last
-    ? `Last: ${last.sets.map((s) => fmtSet(s, timed)).join(', ')} on ${fmtShort(last.date)}`
+    ? `Last: ${last.sets.map((s) => fmtSetFor(p.exerciseId, s)).join(', ')} on ${fmtShort(last.date)}`
     : baseline
       ? `Start: ${fmtKg(baseline.w)} kg × ${baseline.r}`
       : 'First session. Your numbers become next time’s hints.';
 
-  const unit = timed ? 'sec' : 'reps';
+  const unit = cardio ? 'min' : timed ? 'sec' : 'reps';
   const headId = `ex-${p.exerciseId}`;
 
   return (
     <section id={`block-${p.exerciseId}`} aria-labelledby={headId} className={`py-5 hairline first:border-t-0 scroll-mt-24 transition-colors ${focused ? 'bg-accent/[0.06] shadow-[inset_3px_0_0_rgb(var(--accent))]' : ''}`}>
       <div className="flex items-start justify-between gap-3 px-4 sm:px-6">
-        <div className="min-w-0">
+        <button type="button" onClick={() => setBodyOpen(true)} className="-ml-1 h-[60px] w-[60px] shrink-0 rounded-2xl bg-raised/70 p-0.5 hover:bg-raised" aria-label={`Show how to do ${name}`}>
+          <ExerciseAnim exerciseId={p.exerciseId} className="h-full w-full" label={false} />
+        </button>
+        <div className="min-w-0 flex-1">
           <h3 id={headId} className="text-[16.5px] font-semibold leading-snug">{name}</h3>
-          {muscleOf(p.exerciseId).target && <p className="mt-0.5 text-[12.5px] font-medium text-accent leading-snug">{muscleOf(p.exerciseId).target}</p>}
+          <MuscleThumb exerciseId={p.exerciseId} onOpen={() => setBodyOpen(true)} />
           <p className="mt-0.5 text-[13px] text-muted leading-snug">{hint}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
           {pr && (
-            <span className="chip !border-accent/60 !text-accent !h-6 !px-2 text-[11.5px] font-semibold" aria-label="Personal record: best estimated one-rep max">
-              <Icon name="trophy" size={14} /> PR
-            </span>
+            <button type="button" onClick={() => setSharing(true)} className="chip !border-accent/60 !bg-accent/10 !text-accent !h-7 !px-2.5 text-[12px] font-semibold hover:!bg-accent/20" aria-label={`New personal record on ${name}. Share PR card`}>
+              <Icon name="trophy" size={14} /> PR <Icon name="share" size={13} />
+            </button>
           )}
           <span className="chip !h-6 !px-2 text-[12px]" aria-label={`Target ${p.sets} sets of ${p.target}`}>
             {p.sets} × {p.target}
@@ -99,10 +115,20 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
       </div>
 
       <div className="mt-3 px-4 sm:px-6" role="group" aria-label={`${name} sets`}>
-        <div className="grid grid-cols-[34px_1fr_1fr] gap-2 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint" aria-hidden>
-          <span className="text-center">Set</span>
-          <span className="pl-1">kg</span>
-          <span className="pl-1">{unit}</span>
+        <div className={`grid ${cols} gap-2 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint`} aria-hidden>
+          <span className="text-center">{cardio ? 'Run' : 'Set'}</span>
+          {cardio ? (
+            <>
+              <span className="pl-1">Minutes</span>
+              <span className="pl-1">km (optional)</span>
+              <span className="w-12" />
+            </>
+          ) : (
+            <>
+              {showKg && <span className="pl-1">{bw ? '+ kg' : 'kg'}</span>}
+              <span className="pl-1">{bw && !timed ? 'reps (bodyweight)' : unit}</span>
+            </>
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           {rows.map((s, i) => {
@@ -112,14 +138,25 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
             const picks = [-5, -2.5, 0, 2.5, 5].map((d) => base + d).filter((w) => w >= 0 && (w > 0 || bw));
             return (
               <div key={i}>
-              <div className="grid grid-cols-[34px_1fr_1fr] items-center gap-2">
+              {cardio ? (
+                <CardioRow
+                  index={i}
+                  name={name}
+                  storeKey={`${date}.${p.exerciseId}.${i}`}
+                  set={s}
+                  hint={ph}
+                  done={done}
+                  onChange={(patch) => setAt(i, patch)}
+                />
+              ) : (
+              <div className={`grid ${cols} items-center gap-2`}>
                 <span
                   className={`grid h-8 w-8 place-items-center justify-self-center rounded-full text-[13px] font-semibold transition-colors ${done ? 'bg-accent text-on-accent' : 'text-faint border border-line'}`}
                   aria-label={done ? `Set ${i + 1} logged` : `Set ${i + 1}`}
                 >
                   {done ? <Icon name="check" size={16} /> : i + 1}
                 </span>
-                <NumField
+                {showKg && <NumField
                   decimal
                   max={999}
                   value={s.w}
@@ -130,7 +167,7 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
                   placeholder={ph?.w != null && ph.w > 0 ? fmtKg(ph.w) : bw ? 'BW' : '–'}
                   suffix="kg"
                   className={`field !h-12 !pr-9 text-[18px] font-medium ${done ? '!bg-raised/50' : ''}`}
-                />
+                />}
                 <NumField
                   max={timed ? 900 : 100}
                   value={s.r}
@@ -140,7 +177,8 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
                   className={`field !h-12 text-[18px] font-medium ${done ? '!bg-raised/50' : ''}`}
                 />
               </div>
-              {activeRow === i && (
+              )}
+              {activeRow === i && showKg && (
                 <div className="fade-enter mt-1.5 ml-[42px] flex flex-wrap gap-1.5" role="group" aria-label={`Quick weight for set ${i + 1}`}>
                   {picks.map((w) => {
                     const on = s.w === w;
@@ -174,7 +212,7 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
             );
           })}
         </div>
-        <div className="mt-2 flex items-center gap-1 -ml-2">
+        <div className="mt-2 flex items-center gap-0.5 -ml-2 whitespace-nowrap">
           <button type="button" className="btn-quiet !px-3" onClick={() => write([...rows, { w: null, r: null }])} aria-label={`Add a set to ${name}`}>
             <Icon name="plus" size={18} /> Set
           </button>
@@ -195,11 +233,118 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
           >
             <Icon name="copy" size={18} /> Copy last
           </button>
+          {bw && !timed && !showKg && (
+            <button type="button" className="btn-quiet !px-2" onClick={() => setAddKg(true)} aria-label={`Add weight to ${name}, for a belt or vest`}>
+              + kg
+            </button>
+          )}
           <span className="ml-auto text-[12.5px] text-faint pr-0.5">{loggedCount}/{rows.length}</span>
         </div>
       </div>
+      {bodyOpen && <MuscleSheet exerciseId={p.exerciseId} onClose={() => setBodyOpen(false)} />}
+      {sharing && pr && <PRShareFor exerciseId={p.exerciseId} name={name} date={date} pr={pr} onClose={() => setSharing(false)} />}
     </section>
   );
 }
 
 export const ExerciseBlock = memo(ExerciseBlockInner);
+
+const TIMER_KEY = 'leanlog.timer.';
+
+/** Seconds since a stored start time; the start survives reloads and a locked phone. */
+function useStopwatch(storeKey: string) {
+  const key = TIMER_KEY + storeKey;
+  const [start, setStart] = useState<number | null>(() => {
+    try { const v = Number(localStorage.getItem(key)); return v > 0 ? v : null; } catch { return null; }
+  });
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (start === null) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [start]);
+  const run = () => {
+    const now = Date.now();
+    setStart(now);
+    try { localStorage.setItem(key, String(now)); } catch { /* ignore */ }
+  };
+  const stop = (): number => {
+    const sec = start === null ? 0 : (Date.now() - start) / 1000;
+    setStart(null);
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+    return sec;
+  };
+  return { running: start !== null, seconds: start === null ? 0 : Math.max(0, Math.floor((Date.now() - start) / 1000)), run, stop };
+}
+
+const clock = (sec: number) => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s).padStart(2, '0')}`;
+};
+
+/** One run/ride: minutes, optional km, a start/stop timer and the pace. */
+function CardioRow({ index, name, storeKey, set, hint, done, onChange }: {
+  index: number;
+  name: string;
+  storeKey: string;
+  set: SetEntry;
+  hint: SetEntry | null;
+  done: boolean;
+  onChange: (patch: Partial<SetEntry>) => void;
+}) {
+  const sw = useStopwatch(storeKey);
+  const finish = () => {
+    const sec = sw.stop();
+    if (sec < 5) return;
+    // Timer time is added to anything already typed, so a paused run can be resumed.
+    onChange({ r: Math.round(((set.r ?? 0) + sec / 60) * 10) / 10 });
+  };
+  const field = `field !h-12 text-[18px] font-medium ${done ? '!bg-raised/50' : ''}`;
+  return (
+    <>
+      <div className="grid grid-cols-[34px_1fr_1fr_auto] items-center gap-2">
+        <span
+          className={`grid h-8 w-8 place-items-center justify-self-center rounded-full text-[13px] font-semibold transition-colors ${done ? 'bg-accent text-on-accent' : 'text-faint border border-line'}`}
+          aria-label={done ? `Run ${index + 1} logged` : `Run ${index + 1}`}
+        >
+          {done ? <Icon name="check" size={16} /> : index + 1}
+        </span>
+        {sw.running ? (
+          <div className="field !h-12 flex items-center font-display text-[24px] font-bold tabular-nums text-accent" role="timer" aria-live="off" aria-label={`${name} timer`}>
+            {clock(sw.seconds)}
+          </div>
+        ) : (
+          <NumField decimal max={600} value={set.r} onChange={(r) => onChange({ r })} label={`${name} run ${index + 1} minutes`} placeholder={hint?.r != null ? fmtKg(hint.r) : '–'} suffix="min" className={`${field} !pr-11`} />
+        )}
+        <NumField decimal max={300} value={set.d ?? null} onChange={(d) => onChange({ d })} label={`${name} run ${index + 1} distance in km`} placeholder={hint?.d ? fmtKg(hint.d) : '–'} suffix="km" className={`${field} !pr-10`} />
+        <button
+          type="button"
+          onClick={() => (sw.running ? finish() : sw.run())}
+          className={`grid h-12 w-12 place-items-center rounded-xl text-[13px] font-bold ${sw.running ? 'bg-hiit text-black' : 'bg-accent text-on-accent'}`}
+          aria-label={sw.running ? `Stop ${name} timer and save the minutes` : `Start ${name} timer`}
+        >
+          {sw.running ? 'Stop' : <Icon name="timer" size={20} />}
+        </button>
+      </div>
+      {(sw.running || (set.r && set.d)) && (
+        <p className="ml-[42px] mt-1 text-[12.5px] text-muted">
+          {sw.running
+            ? 'Timer running. It keeps counting with the screen off. Tap Stop to save the minutes.'
+            : `${fmtMinutes(set.r ?? 0)} · ${fmtKg(set.d ?? 0)} km · pace ${fmtPace(set.r ?? 0, set.d ?? 1)}`}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Reads the name and streak only while the card is open, so exercise blocks don't re-render on every store change. */
+function PRShareFor({ exerciseId, name, date, pr, onClose }: { exerciseId: string; name: string; date: string; pr: PRInfo; onClose: () => void }) {
+  const { settings, byDate } = useStore();
+  const data = useMemo(() => {
+    const w = weeklyStreak(byDate, date, settings.weeklyGoals, settings.pauses);
+    return { exerciseId, name, date, pr, athlete: settings.name, weeks: w.current, muscle: getExercise(exerciseId)?.muscle ?? null };
+    // The card is a snapshot of the moment it was opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <PRShare data={data} onClose={onClose} />;
+}

@@ -1,6 +1,6 @@
 import type { BlockId, LogDay, Prescription, TemplateId } from '../lib/types';
 import { useStore } from '../lib/store';
-import { TEMPLATES, blockItems, exerciseName, isTimed } from '../lib/program';
+import { TEMPLATES, blockItems, exerciseName, isCardio, isTimed } from '../lib/program';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/ui';
 import { ExercisePicker } from '../components/ExercisePicker';
@@ -48,10 +48,10 @@ export function WorkoutEditing({ date, templateId, edit, pick, onEdit, onPick }:
   const applyPick = (exId: string) => {
     if (!pick) return;
     const list = blockItems(pick.block);
-    const defTarget = isTimed(exId) ? '30 sec' : '8-12';
+    const defTarget = isCardio(exId) ? '20 min' : isTimed(exId) ? '30 sec' : '8-12';
     if (pick.replace) {
       const old = pick.replace;
-      save(pick.block, list.map((x) => (x.exerciseId === old ? { ...x, exerciseId: exId, target: isTimed(exId) === isTimed(old) ? x.target : defTarget } : x)));
+      save(pick.block, list.map((x) => (x.exerciseId === old ? { ...x, exerciseId: exId, target: isTimed(exId) === isTimed(old) && isCardio(exId) === isCardio(old) ? x.target : defTarget } : x)));
       // Sets already entered today follow the exercise to its new name.
       updateLog(date, (l: LogDay) => {
         const sets = l.ex[old];
@@ -61,7 +61,7 @@ export function WorkoutEditing({ date, templateId, edit, pick, onEdit, onPick }:
         return { ...l, ex };
       });
     } else {
-      save(pick.block, [...list, { exerciseId: exId, sets: 3, target: defTarget }]);
+      save(pick.block, [...list, { exerciseId: exId, sets: isCardio(exId) ? 1 : 3, target: defTarget }]);
     }
   };
 
@@ -102,8 +102,8 @@ export function WorkoutEditing({ date, templateId, edit, pick, onEdit, onPick }:
                 </div>
               </div>
               <label className="flex-1 min-w-0">
-                <span className="eyebrow mb-1.5 block">{isTimed(p.exerciseId) ? 'Target time' : 'Target reps'}</span>
-                <input value={p.target} maxLength={20} onChange={(e) => patch({ target: e.target.value })} placeholder={isTimed(p.exerciseId) ? '45 sec' : '8-10'} className="field !h-12" />
+                <span className="eyebrow mb-1.5 block">{isCardio(p.exerciseId) ? 'Target minutes' : isTimed(p.exerciseId) ? 'Target time' : 'Target reps'}</span>
+                <input value={p.target} maxLength={20} onChange={(e) => patch({ target: e.target.value })} placeholder={isCardio(p.exerciseId) ? '20 min' : isTimed(p.exerciseId) ? '45 sec' : '8-10'} className="field !h-12" />
               </label>
             </div>
 

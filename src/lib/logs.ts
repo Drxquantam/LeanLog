@@ -62,14 +62,15 @@ export function lastSession(logs: LogDay[], exerciseId: string, before: string):
   return s[s.length - 1] ?? null;
 }
 
-export type DayStatus = 'done' | 'partial' | 'planned' | 'missed' | 'skipped' | 'shielded' | 'rest';
+export type DayStatus = 'done' | 'partial' | 'planned' | 'missed' | 'skipped' | 'shielded' | 'paused' | 'rest';
 
-export function dayStatus(date: string, log: LogDay | undefined, today: string): DayStatus {
+export function dayStatus(date: string, log: LogDay | undefined, today: string, paused = false): DayStatus {
   const tpl = log?.templateId ?? scheduledTemplate(date);
   if (log?.done) return 'done';
   if (tpl === 'REST') return 'rest';
   if (didTrain(log)) return 'partial';
   if (log?.shield) return 'shielded';
+  if (paused) return 'paused';
   if (log?.skipped) return 'skipped';
   if (date >= today) return 'planned';
   if (!log && date < rotationStartDate()) return 'rest'; // before you started: not a miss

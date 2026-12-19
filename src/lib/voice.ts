@@ -30,9 +30,21 @@ export type Command =
   | { kind: 'next' }
   | { kind: 'prev' }
   | { kind: 'finish' }
-  | { kind: 'ask'; what: 'last' | 'progress' | 'left'; exerciseId: string | null }
+  | { kind: 'ask'; what: AskWhat; exerciseId: string | null }
   | { kind: 'daily'; field: DailyField; value: number }
   | { kind: 'unknown' };
+
+/**
+ * last: sets from the previous session · reps: the rep range used last time · pr: best set ever ·
+ * progress: first vs latest session, spoken · chart: open the progress chart for the lift · left: sets left today
+ */
+export type AskWhat = 'last' | 'reps' | 'pr' | 'progress' | 'chart' | 'left';
+
+const PR_WORDS = /\s(pr|p r|prs|personal record|personal best|record|max|maximum|heaviest|best set|best lift|sabse zyada|sabse jyada|sabse bhari|sabse heavy)\s/;
+const CHART_WORDS = /\s(chart|charts|graph|graphs)\s/;
+const wantsChart = (text: string) =>
+  has(text, CHART_WORDS) || (has(text, /\s(progress)\s/) && has(text, /\s(show|open|dikhao|dikha|kholo|khol|display|see)\s/));
+const REP_WORDS = /\s(rep range|reps range|range|how many reps|kitne reps|kitni reps|kitne rep|reps kitne|reps kiye|reps)\s/;
 
 /* ---- Numbers ---- */
 
@@ -363,11 +375,21 @@ export function parseCommand(transcript: string, exercises: VoiceExercise[], lib
   if (has(text, /\s(undo|galat|galti|wrong|cancel|hatao|hata do|mita do|delete last|remove last|delete that|remove that)\s/)) return { kind: 'undo' };
   if (has(text, /\s(finish|finished|khatam|end workout|workout done|workout complete|ho gaya workout|done for today)\s/)) return { kind: 'finish' };
 
-  const question = /\?/.test(transcript) || has(text, /\s(what|whats|kya|kitna|kitne|kitni|how much|how many|show|tell|batao|bata|dikhao)\s/);
+  const question = /\?/.test(transcript) || has(text, /\s(what|whats|which|how|kya|kitna|kitne|kitni|how much|how many|show|open|tell|batao|bata|dikhao|dikha|kholo)\s/);
   if (question) {
     if (has(text, /\s(left|remaining|baaki|baki|bache|bacha)\s/)) return { kind: 'ask', what: 'left', exerciseId };
-    if (has(text, /\s(progress|improve|improved|improvement|badha|badhaa|best|pr|record|trend)\s/)) return { kind: 'ask', what: 'progress', exerciseId };
+    if (wantsChart(text)) return { kind: 'ask', what: 'chart', exerciseId };
+    if (has(text, PR_WORDS) || has(text, /\s(best)\s/)) return { kind: 'ask', what: 'pr', exerciseId };
+    if (has(text, REP_WORDS)) return { kind: 'ask', what: 'reps', exerciseId };
+    if (has(text, /\s(progress|improve|improved|improvement|badha|badhaa|trend|going)\s/)) return { kind: 'ask', what: 'progress', exerciseId };
     if (has(text, /\s(last|pichli|pichla|previous|pehle|before|weight|lift|lifted|kiya|uthaya)\s/)) return { kind: 'ask', what: 'last', exerciseId };
+  }
+  // Short questions people say without a question word: "bench press PR", "progress chart", "rep range".
+  if (numbers.length === 0) {
+    if (wantsChart(text)) return { kind: 'ask', what: 'chart', exerciseId };
+    if (has(text, PR_WORDS)) return { kind: 'ask', what: 'pr', exerciseId };
+    if (has(text, /\s(rep range|reps range|last reps)\s/)) return { kind: 'ask', what: 'reps', exerciseId };
+    if (has(text, /\s(progress)\s/)) return { kind: 'ask', what: 'progress', exerciseId };
   }
 
   if (numbers.length > 0) {
@@ -393,6 +415,29 @@ export function parseCommand(transcript: string, exercises: VoiceExercise[], lib
   if (has(text, /\s(next|agla|agli|aage|skip exercise)\s/)) return { kind: 'next' };
   if (ex) return { kind: 'ask', what: 'last', exerciseId };
   return { kind: 'unknown' };
+}
+
+/**
+ * Minutes and km in a cardio phrase: "30 minutes 5 km", "aadha ghanta", "5 kilometre 28 min", "25".
+ * A number next to km/kilometre is distance; next to min/minute/ghanta (hour) is time; a lone number is minutes.
+ */
+export function cardioNumbers(transcript: string): { min: number | null; km: number | null } {
+  const text = normalize(transcript).replace(/\b(aadha|adha|half an?) (ghanta|hour)\b/g, '30 minutes').replace(/\bek ghanta\b|\ban hour\b/g, '60 minutes');
+  const toks = numberize(text);
+  let min: number | null = null;
+  let km: number | null = null;
+  const loose: number[] = [];
+  toks.forEach((t, i) => {
+    if (typeof t !== 'number') return;
+    const next = String(toks[i + 1] ?? '');
+    if (/^(km|kms|kilometer|kilometers|kilometre|kilometres|k)$/.test(next)) km = t;
+    else if (/^(min|mins|minute|minutes|minat|minute s)$/.test(next)) min = t;
+    else if (/^(hour|hours|ghanta|ghante|hr|hrs)$/.test(next)) min = t * 60;
+    else loose.push(t);
+  });
+  if (min === null && loose.length) min = loose.shift() ?? null;
+  if (km === null && loose.length) km = loose.shift() ?? null;
+  return { min, km };
 }
 
 /**

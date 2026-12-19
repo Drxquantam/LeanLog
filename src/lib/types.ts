@@ -1,9 +1,13 @@
 export type TemplateId = 'CS-A' | 'BB-A' | 'LT-A' | 'CS-B' | 'BB-B' | 'LT-B' | 'REST';
 
-/** One set. `w` = kg (null for bodyweight), `r` = reps, or seconds for timed exercises. */
+/**
+ * One set. `w` = kg (null for bodyweight), `r` = reps, seconds for timed exercises, or minutes for
+ * cardio. `d` = distance in km (cardio only, optional).
+ */
 export interface SetEntry {
   w: number | null;
   r: number | null;
+  d?: number | null;
 }
 
 export interface HiitLog {
@@ -43,6 +47,19 @@ export interface LogDay {
   notes: string;
 }
 
+/** A break: travel, sick, shaadi… `to` null = still on it. Paused days don't count against streaks. */
+export interface Pause {
+  from: string;
+  to: string | null;
+  reason: string;
+}
+
+/** Weekly workout goal, in force from the week starting `week` (a Monday). */
+export interface WeekGoal {
+  week: string;
+  goal: number;
+}
+
 export interface Baseline {
   w: number;
   r: number;
@@ -78,6 +95,10 @@ export interface Settings {
   voiceReplies: boolean;
   /** The first-run setup (gym days, today's workout) has been answered. */
   setupDone: boolean;
+  /** Weekly goal history; the last entry is the current goal. Empty = default (4). */
+  weeklyGoals: WeekGoal[];
+  /** Breaks (travel, sick, shaadi). */
+  pauses: Pause[];
   /** Internal: version of the scheduling rules the stored days were labelled with. */
   scheduleVersion: number;
 }
@@ -86,7 +107,8 @@ export interface Settings {
 export type BlockId = Exclude<TemplateId, 'REST'> | 'ABS';
 export type ProgramOverrides = Partial<Record<BlockId, Prescription[]>>;
 
-export type ExerciseKind = 'reps' | 'timed';
+/** reps: weight × reps (reps only if `bodyweight`) · timed: seconds · cardio: minutes (+ km). */
+export type ExerciseKind = 'reps' | 'timed' | 'cardio';
 
 export interface Exercise {
   id: string;
@@ -94,6 +116,8 @@ export interface Exercise {
   kind: ExerciseKind;
   /** Bodyweight movements hide or de-emphasise the kg field. */
   bodyweight?: boolean;
+  /** For exercises the user created: the muscle group it trains (a key of PRESETS in muscles.ts). */
+  muscle?: string;
 }
 
 export interface Prescription {

@@ -152,3 +152,16 @@ describe('editable program', () => {
     expect(junk.settings.program).toEqual({ 'BB-A': [{ exerciseId: 'face-pull', sets: 20, target: 'x' }] });
   });
 });
+
+describe('exercise kinds', () => {
+  it('formats cardio, bodyweight and pace', async () => {
+    const { fmtSetFor, fmtPace, fmtMinutes, isCardio, isBodyweight } = await import('./program');
+    expect(isCardio('running')).toBe(true);
+    expect(isBodyweight('push-up')).toBe(true);
+    expect(fmtSetFor('running', { w: null, r: 30, d: 5 })).toBe('30 min · 5 km');
+    expect(fmtSetFor('push-up', { w: null, r: 20 })).toBe('BW×20');
+    expect(fmtPace(28.5, 5)).toBe('5:42 /km');
+    expect(fmtMinutes(12.5)).toBe('12:30 min');
+    expect(fmtMinutes(75)).toBe('1 h 15 min');
+  });
+});

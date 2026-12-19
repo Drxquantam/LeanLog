@@ -6,6 +6,8 @@ import { gymOffDays, scheduledTemplate } from '../lib/program';
 import { SHIELDS_PER_MONTH, shieldsLeft } from '../lib/logs';
 import { href } from '../lib/router';
 import { GymCard } from '../components/GymCard';
+import { WrappedButton } from '../components/Wrapped';
+import { WeeklyStreakCard } from '../components/WeeklyStreak';
 import { LevelUp } from '../components/LevelUp';
 import { Icon } from '../components/Icon';
 import { ProgressBar } from '../components/ui';
@@ -91,6 +93,10 @@ export default function ProfileScreen({ today }: { today: string }) {
         ) : (
           <p className="mt-4 text-center text-[13px] font-semibold text-accent">Every card unlocked.</p>
         )}
+
+        <div className="mt-7"><WeeklyStreakCard today={today} /></div>
+
+        <WrappedButton today={today} />
 
         <section aria-labelledby="quote-h" className="mt-9">
           <h2 id="quote-h" className="eyebrow mb-2">Quote of the day</h2>

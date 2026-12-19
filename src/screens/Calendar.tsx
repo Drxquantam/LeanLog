@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import type { LogDay } from '../lib/types';
 import { useStore } from '../lib/store';
-import { TEMPLATES, allPrescriptions, exerciseName, isTimed, scheduledTemplate } from '../lib/program';
-import { dayVolume, fmtInt, fmtKg, fmtSet, isLogged, loggedSetCount } from '../lib/calc';
+import { pauseOn } from '../lib/weekly';
+import { TEMPLATES, allPrescriptions, exerciseName, fmtSetFor, scheduledTemplate } from '../lib/program';
+import { dayVolume, fmtInt, fmtKg, isLogged, loggedSetCount } from '../lib/calc';
 import { dayStatus, type DayStatus } from '../lib/logs';
 import { DOW_LETTERS, DOW_NAMES, addDays, fmtMonthYear, fmtShort, fromKey, startOfWeek, toKey } from '../lib/date';
 import { href } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { ScreenTitle, Sheet } from '../components/ui';
 
-const STATUS_LABEL: Record<DayStatus, string> = { done: 'Done', partial: 'Partial', planned: 'Planned', missed: 'Missed', skipped: 'Skipped', shielded: 'Shielded', rest: 'Rest' };
+const STATUS_LABEL: Record<DayStatus, string> = { done: 'Done', partial: 'Partial', planned: 'Planned', missed: 'Missed', skipped: 'Skipped', shielded: 'Shielded', paused: 'On a break', rest: 'Rest' };
 
 export default function CalendarScreen({ today }: { today: string }) {
   const { byDate, settings } = useStore();
@@ -77,7 +78,7 @@ export default function CalendarScreen({ today }: { today: string }) {
           {Array.from({ length: days.length / 7 }, (_, w) => (
             <div role="row" key={w} className="grid grid-cols-7 gap-1 mb-1">
               {days.slice(w * 7, w * 7 + 7).map((date) => (
-                <DayCell key={date} date={date} log={byDate.get(date)} today={today} inMonth={fromKey(date).getMonth() === ym.m} stepsGoal={settings.steps} onOpen={() => setSelected(date)} />
+                <DayCell key={date} date={date} log={byDate.get(date)} today={today} inMonth={fromKey(date).getMonth() === ym.m} stepsGoal={settings.steps} onOpen={() => setSelected(date)} paused={!!pauseOn(date, settings.pauses)} />
               ))}
             </div>
           ))}
@@ -101,13 +102,14 @@ function tagClass(s: DayStatus): string {
     case 'missed': return 'text-faint line-through decoration-1';
     case 'skipped': return 'text-faint border border-dashed border-line';
     case 'shielded': return 'text-steps ring-1 ring-inset ring-steps/60';
+    case 'paused': return 'text-faint ring-1 ring-inset ring-dashed ring-line bg-raised/60';
     case 'rest': return 'text-faint';
   }
 }
 
-function DayCell({ date, log, today, inMonth, stepsGoal, onOpen }: { date: string; log: LogDay | undefined; today: string; inMonth: boolean; stepsGoal: number; onOpen: () => void }) {
+function DayCell({ date, log, today, inMonth, stepsGoal, onOpen, paused }: { date: string; log: LogDay | undefined; today: string; inMonth: boolean; stepsGoal: number; onOpen: () => void; paused: boolean }) {
   const tpl = TEMPLATES[log?.templateId ?? scheduledTemplate(date)];
-  const status = dayStatus(date, log, today);
+  const status = dayStatus(date, log, today, paused);
   const isToday = date === today;
   const hiit = log?.hiit.done === true;
   const steps = (log?.steps ?? 0) >= stepsGoal;
@@ -135,7 +137,7 @@ function DayCell({ date, log, today, inMonth, stepsGoal, onOpen }: { date: strin
 
 function Legend() {
   const items: { s: DayStatus; label: string }[] = [
-    { s: 'done', label: 'Done' }, { s: 'partial', label: 'Partial' }, { s: 'planned', label: 'Planned' }, { s: 'missed', label: 'Missed' }, { s: 'skipped', label: 'Skipped' }, { s: 'shielded', label: 'Shielded' },
+    { s: 'done', label: 'Done' }, { s: 'partial', label: 'Partial' }, { s: 'planned', label: 'Planned' }, { s: 'missed', label: 'Missed' }, { s: 'skipped', label: 'Skipped' }, { s: 'shielded', label: 'Shielded' }, { s: 'paused', label: 'On a break' },
   ];
   return (
     <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[12px] text-muted" aria-label="Legend">
@@ -152,9 +154,10 @@ function Legend() {
 }
 
 function DayDetail({ date, log, today }: { date: string; log: LogDay | undefined; today: string }) {
+  const { settings } = useStore();
   const tplId = log?.templateId ?? scheduledTemplate(date);
   const tpl = TEMPLATES[tplId];
-  const status = dayStatus(date, log, today);
+  const status = dayStatus(date, log, today, !!pauseOn(date, settings.pauses));
   const future = date > today;
   const logged = log ? Object.entries(log.ex).filter(([, s]) => s.some(isLogged)) : [];
 
@@ -191,7 +194,7 @@ function DayDetail({ date, log, today }: { date: string; log: LogDay | undefined
           {logged.map(([id, sets]) => (
             <li key={id} className="py-2.5">
               <div className="text-[14.5px] font-medium">{exerciseName(id)}</div>
-              <div className="text-[13px] text-muted">{sets.filter(isLogged).map((s) => fmtSet(s, isTimed(id))).join(', ')}</div>
+              <div className="text-[13px] text-muted">{sets.filter(isLogged).map((s) => fmtSetFor(id, s)).join(', ')}</div>
             </li>
           ))}
         </ul>

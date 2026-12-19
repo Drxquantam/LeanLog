@@ -111,6 +111,26 @@ describe('other commands', () => {
     expect(parseCommand('incline press progress kya hai', chest)).toEqual({ kind: 'ask', what: 'progress', exerciseId: 'incline-db-press' });
     expect(parseCommand('kitne sets baaki hai', chest)).toEqual({ kind: 'ask', what: 'left', exerciseId: null });
   });
+  it('PR, rep range and progress chart questions', () => {
+    const ask = (what: string, exerciseId: string | null) => ({ kind: 'ask', what, exerciseId });
+    expect(parseCommand("what's my flat press PR", chest)).toEqual(ask('pr', 'flat-db-press'));
+    expect(parseCommand('flat press PR', chest)).toEqual(ask('pr', 'flat-db-press'));
+    expect(parseCommand('what is my best on incline press', chest)).toEqual(ask('pr', 'incline-db-press'));
+    expect(parseCommand('lat pulldown ka sabse zyada kya hai', back)).toEqual(ask('pr', 'lat-pulldown'));
+    expect(parseCommand('personal record', chest)).toEqual(ask('pr', null));
+    expect(parseCommand('what was the rep range for this last time', chest)).toEqual(ask('reps', null));
+    expect(parseCommand('lat pulldown pe kitne reps kiye the', back)).toEqual(ask('reps', 'lat-pulldown'));
+    expect(parseCommand('how many reps did I do on flat press', chest)).toEqual(ask('reps', 'flat-db-press'));
+    expect(parseCommand('show progress of this exercise', chest)).toEqual(ask('chart', null));
+    expect(parseCommand('show flat press progress', chest)).toEqual(ask('chart', 'flat-db-press'));
+    expect(parseCommand('lat pulldown ka graph dikhao', back)).toEqual(ask('chart', 'lat-pulldown'));
+    expect(parseCommand('flat press progress', chest)).toEqual(ask('progress', 'flat-db-press'));
+    expect(parseCommand('how is my incline press going', chest)).toEqual(ask('progress', 'incline-db-press'));
+  });
+  it('logging with numbers is still logging', () => {
+    expect(parseCommand('flat press 30 kg 8 reps', chest)).toEqual(set(30, 8, 'flat-db-press'));
+    expect(parseCommand('20 kg max reps 12', chest).kind).toBe('set');
+  });
   it('daily numbers', () => {
     expect(parseCommand('steps 8500', chest)).toEqual({ kind: 'daily', field: 'steps', value: 8500 });
     expect(parseCommand('aaj 2200 calories', chest)).toEqual({ kind: 'daily', field: 'cal', value: 2200 });
@@ -133,5 +153,17 @@ describe('alternatives and safety', () => {
     expect(suspicious(22.5, 10, 20)).toBeNull();
     expect(suspicious(20, 100, 20)).toBe('100 reps');
     expect(suspicious(20, 10, null)).toBeNull();
+  });
+});
+
+describe('cardio by voice', () => {
+  it('reads minutes and km', async () => {
+    const { cardioNumbers } = await import('./voice');
+    expect(cardioNumbers('running 30 minutes 5 km')).toEqual({ min: 30, km: 5 });
+    expect(cardioNumbers('5 kilometre 28 min')).toEqual({ min: 28, km: 5 });
+    expect(cardioNumbers('running 25')).toEqual({ min: 25, km: null });
+    expect(cardioNumbers('aadha ghanta running')).toEqual({ min: 30, km: null });
+    expect(cardioNumbers('cycling ek ghanta 20 km')).toEqual({ min: 60, km: 20 });
+    expect(cardioNumbers('running 5km 30min')).toEqual({ min: 30, km: 5 });
   });
 });

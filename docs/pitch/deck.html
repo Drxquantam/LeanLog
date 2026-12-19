@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lean Log: Pitch Deck</title>
+<style>
+  @page { size: 16in 9in; margin: 0; }
+  :root {
+    --bg: #0b0d10; --surface: #14181d; --raised: #1b2027; --line: #2a313a;
+    --fg: #eef0f2; --muted: #a9b0b9; --faint: #6f7883; --accent: #5bc8f5; --warn: #ffc85b; --good: #6ee7a0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--fg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", "Inter", Arial, sans-serif; font-size: 22px; line-height: 1.45; }
+  .slide {
+    width: 16in; height: 9in; padding: 0.75in 0.9in 0.6in; position: relative; overflow: hidden;
+    page-break-after: always; break-after: page; display: flex; flex-direction: column;
+    background: radial-gradient(900px 600px at 92% 8%, rgba(91,200,245,0.10), transparent 60%), var(--bg);
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .kicker { font-size: 17px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  h1 { font-size: 58px; line-height: 1.08; font-weight: 800; letter-spacing: -0.01em; max-width: 13.5in; }
+  h1 .a { color: var(--accent); }
+  .lead { font-size: 26px; color: var(--muted); margin-top: 18px; max-width: 12.5in; }
+  .body { margin-top: 34px; flex: 1; }
+  .foot { position: absolute; left: 0.9in; right: 0.9in; bottom: 0.32in; display: flex; justify-content: space-between; font-size: 15px; color: var(--faint); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 26px 28px; }
+  .card h3 { font-size: 25px; font-weight: 700; margin-bottom: 10px; }
+  .card p, .card li { font-size: 20px; color: var(--muted); }
+  .card .big { font-size: 46px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+  ul.clean { list-style: none; }
+  ul.clean li { padding-left: 26px; position: relative; margin: 8px 0; }
+  ul.clean li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 19px; }
+  th { text-align: left; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); font-weight: 700; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--muted); }
+  td strong { color: var(--fg); }
+  table.tight { font-size: 16.5px; line-height: 1.35; }
+  table.tight td { padding: 9px 12px; }
+  table.tight th { padding: 8px 12px; }
+  .q { color: var(--fg); font-weight: 600; }
+  .tag { display: inline-block; font-size: 15px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.ok { color: var(--good); border-color: rgba(110,231,160,0.4); }
+  .tag.warn { color: var(--warn); border-color: rgba(255,200,91,0.4); }
+  .note { font-size: 16px; color: var(--faint); margin-top: 14px; }
+  .flow { display: flex; align-items: stretch; gap: 14px; }
+  .flow .step { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px; }
+  .flow .step b { display: block; font-size: 22px; margin-bottom: 6px; }
+  .flow .step span { font-size: 18px; color: var(--muted); }
+  .flow .arrow { align-self: center; color: var(--accent); font-size: 30px; font-weight: 800; }
+  .title-slide h1 { font-size: 96px; }
+  .pill { display: inline-block; background: var(--accent); color: var(--bg); font-weight: 800; padding: 8px 18px; border-radius: 10px; font-size: 22px; margin-right: 10px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide title-slide">
+  <div class="kicker">Scaler × Wispr Flow · Build for Bharat · Theme: Healthcare access</div>
+  <div style="margin-top: 0.9in">
+    <h1>Lean Log</h1>
+    <p class="lead" style="font-size: 36px; color: var(--fg); margin-top: 22px;">A voice-first health and exercise logbook. Say your set or your daily numbers in <span style="color: var(--accent)">Hindi, English or Hinglish</span> and it is logged. No typing, no account, works offline.</p>
+    <p class="lead" style="margin-top: 26px;">"bees kilo dus reps" → 20 kg × 10, saved to the right exercise, rest timer started.</p>
+  </div>
+  <div style="margin-top: auto">
+    <span class="pill">Live: healthx-fy99.netlify.app</span>
+    <span class="pill" style="background: var(--raised); color: var(--fg)">Code: github.com/Drxquantam/LeanLog</span>
+  </div>
+  <div class="foot"><span>Dhruv Rai · B.Tech</span><span>1</span></div>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h1>Doctors say "exercise and keep track". <span class="a">Almost nobody can keep the record.</span></h1>
+  <div class="body grid3">
+    <div class="card">
+      <h3>Tracking apps assume English and typing</h3>
+      <p>Most fitness and health logs are English forms with small number fields. Census 2011 counted only about 10% of Indians who speak English at all. For an older patient or a Hindi-first user, a form is a wall.</p>
+    </div>
+    <div class="card">
+      <h3>Hands are busy at the moment of exercise</h3>
+      <p>Between sets or during a physio routine your hands hold weights or a resistance band. Typing "3 sets × 10" on a phone gets skipped, and "I'll fill it later" never happens.</p>
+    </div>
+    <div class="card">
+      <h3>So the record is missing when it matters</h3>
+      <p>The doctor, physio or coach asks "how many days did you do it?" and the answer is a guess. Progress can't be measured, plans can't be adjusted, and people quit when they can't see results.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Problem</span><span>2</span></div>
+</section>
+
+<!-- 3. Users -->
+<section class="slide">
+  <div class="kicker">Who it is for</div>
+  <h1>Three users we design for</h1>
+  <div class="body grid3">
+    <div class="card">
+      <span class="tag ok">Using it today</span>
+      <h3 style="margin-top: 14px">The everyday gym-goer</h3>
+      <p>Tier-2 city, speaks Hinglish, trains 5–6 days a week. Wants to know what he lifted last time and whether he is getting stronger. Our pilot group: the founder, friends and family, using the live app daily.</p>
+    </div>
+    <div class="card">
+      <span class="tag warn">Next</span>
+      <h3 style="margin-top: 14px">The rehab / physio patient</h3>
+      <p>After a knee or back injury, given a home exercise plan: "3 sets of 10, twice a day". Often older and Hindi-first. Needs a record the physio can look at: "5 of 6 days done, knee exercise 3 × 10".</p>
+    </div>
+    <div class="card">
+      <span class="tag warn">Next</span>
+      <h3 style="margin-top: 14px">Lifestyle-disease management</h3>
+      <p>Told to lose weight, walk daily and track it for diabetes or blood pressure. Already logs weight, steps, calories and protein by voice ("aaj ka weight 92.4", "steps 8500"); BP and sugar are next.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Users</span><span>3</span></div>
+</section>
+
+<!-- 4. Solution -->
+<section class="slide">
+  <div class="kicker">The solution</div>
+  <h1>Speak the set. <span class="a">Lean Log does the form-filling.</span></h1>
+  <div class="body grid2">
+    <div class="card">
+      <h3>What you say</h3>
+      <table>
+        <tr><td class="q">"bees kilo dus reps"</td><td>20 kg × 10 on the current exercise</td></tr>
+        <tr><td class="q">"lateral raise ke 11 kg ke 12 reps"</td><td>Switches to Lateral raise, logs 11 × 12</td></tr>
+        <tr><td class="q">"saade saat kilo barah"</td><td>7.5 kg × 12</td></tr>
+        <tr><td class="q">"same again" / "undo" / "agla"</td><td>Repeat, undo, next exercise</td></tr>
+        <tr><td class="q">"aaj ka weight 92.4", "steps 8500"</td><td>Daily health numbers</td></tr>
+        <tr><td class="q">"pichli baar kitna uthaya?"</td><td>Answers out loud: last session's sets</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>What happens</h3>
+      <ul class="clean">
+        <li>The set fills in on screen, the phone buzzes, and the rest timer starts.</li>
+        <li>Unusual numbers are confirmed first: "Did you say 120 kg?"</li>
+        <li>Every voice entry shows what was heard and has one-tap Undo.</li>
+        <li>Every exercise shows the muscle it trains (upper chest, rear delts, hamstrings…).</li>
+        <li>History, strength charts, weight trend, streaks and 5 monthly "Streak Shields" keep people coming back.</li>
+        <li>All data stays on the phone. No account, no server, works with no signal.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Solution</span><span>4</span></div>
+</section>
+
+<!-- 5. Why voice / why Bharat -->
+<section class="slide">
+  <div class="kicker">Why voice, why Bharat</div>
+  <h1>Built for how India actually talks</h1>
+  <div class="body grid2">
+    <div class="card">
+      <h3>Language</h3>
+      <ul class="clean">
+        <li>English, Hindi and Hinglish in one sentence: "incline press ke 30 kg ke 10 reps".</li>
+        <li>Hindi numbers the way people say them, including fractions: saade (+½), dhai (2½), dedh (1½), sava (+¼), paune (−¼), hazaar.</li>
+        <li>Devanagari digits and words are understood too (बीस किलो).</li>
+        <li>Gym slang and accent mishearings are mapped: "pec deck", "RDL", and "quote down" → pushdown.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Access</h3>
+      <ul class="clean">
+        <li>Works on any Android phone with Chrome. Installs from a link (WhatsApp-shareable), no Play Store needed.</li>
+        <li>Offline-first: everything except speech recognition works with no network, important in basements and small towns.</li>
+        <li>No sign-up and no personal data collected, so there is nothing to fear and nothing to leak.</li>
+        <li>Tiny: the whole app is about 580 KB.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Why voice</span><span>5</span></div>
+</section>
+
+<!-- 6. How it works -->
+<section class="slide">
+  <div class="kicker">How it works</div>
+  <h1>A small, testable voice pipeline</h1>
+  <div class="body">
+    <div class="flow">
+      <div class="step"><b>1 · Listen</b><span>Browser speech recognition (en-IN or hi-IN) returns up to 5 guesses, with live words on screen.</span></div>
+      <div class="arrow">→</div>
+      <div class="step"><b>2 · Understand</b><span>Our parser turns text into a command: numbers (Hindi/English), exercise name, set, undo, question.</span></div>
+      <div class="arrow">→</div>
+      <div class="step"><b>3 · Check</b><span>Picks the guess that makes a complete set; flags numbers far from your history; asks if unsure.</span></div>
+      <div class="arrow">→</div>
+      <div class="step"><b>4 · Save</b><span>Writes to IndexedDB on the phone, shows a toast with Undo, buzzes, starts the rest timer.</span></div>
+    </div>
+    <div class="grid3" style="margin-top: 30px">
+      <div class="card"><h3>Matching exercise names</h3><p>Today's workout first, then the whole exercise library, then a single distinctive word only as a last resort, so "leg curl" never lands on "hanging leg raise". Unknown names ask before creating a new exercise.</p></div>
+      <div class="card"><h3>Engineering quality</h3><p>TypeScript strict mode. 78 unit tests, including Hindi numbers, mishearings and exercise matching. One command, <b>docker compose up</b>, runs it with no keys or .env.</p></div>
+      <div class="card"><h3>No AI bill</h3><p>The parser is deterministic code, not an LLM: instant, free and predictable. That keeps the per-user cost at zero today.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · How it works</span><span>6</span></div>
+</section>
+
+<!-- 7. Traction / what's built -->
+<section class="slide">
+  <div class="kicker">What is built</div>
+  <h1>A working product, not a mock-up</h1>
+  <div class="body grid2">
+    <div class="card">
+      <h3>Shipped and live</h3>
+      <ul class="clean">
+        <li>Live PWA: healthx-fy99.netlify.app</li>
+        <li>Public repo: github.com/Drxquantam/LeanLog</li>
+        <li>Used daily by the founder and a small group of friends and family, on their own phones.</li>
+        <li>Real-world feedback already shipped: rotation setup for new users, Streak Shields, weight-only sets, voice name switching, "Remove" for wrongly added exercises.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Feature set today</h3>
+      <ul class="clean">
+        <li>Voice logging in English, Hindi and Hinglish, with spoken answers.</li>
+        <li>6-day workout rotation that adapts to off-days and missed days.</li>
+        <li>Muscle map for every exercise; PR detection; strength and weight charts.</li>
+        <li>Daily numbers: steps, calories, protein, body weight, notes.</li>
+        <li>Streaks, collectible cards, 5 Streak Shields a month.</li>
+        <li>JSON backup and restore; separate demo mode.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Built</span><span>7</span></div>
+</section>
+
+<!-- 8. Market -->
+<section class="slide">
+  <div class="kicker">Addressable market</div>
+  <h1>Hundreds of millions are told to exercise and track. <span class="a">Most will do it in an Indian language.</span></h1>
+  <div class="body grid3" style="margin-top: 24px; flex: 0 0 auto">
+    <div class="card">
+      <div class="big">101M + 315M</div>
+      <h3 style="margin-top: 8px">Diabetes and hypertension</h3>
+      <p>ICMR-INDIAB study (Lancet Diabetes &amp; Endocrinology, 2023): about 101 million Indians with diabetes, 136 million with prediabetes and 315 million with high blood pressure. Exercise and weight tracking are standard advice for all of them.</p>
+    </div>
+    <div class="card">
+      <div class="big">~886M</div>
+      <h3 style="margin-top: 8px">Active internet users</h3>
+      <p>IAMAI–Kantar "Internet in India" 2024 counted about 886 million active internet users, with nearly all of them consuming content in Indian languages. Voice in Indian languages is the natural interface for most of them.</p>
+    </div>
+    <div class="card">
+      <div class="big">~10%</div>
+      <h3 style="margin-top: 8px">Speak English</h3>
+      <p>Census 2011: roughly 1 in 10 Indians speaks English as a first, second or third language. English-only, typing-heavy tracking apps leave out the other 90%.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 22px">
+    <p><strong style="color: var(--fg)">Our sizing (estimates, stated assumptions):</strong> TAM: adults advised to exercise and track for diabetes, BP or weight (the groups above overlap, so we count it as 300M+, not the sum). SAM: those with an Android smartphone who prefer Hindi or Hinglish, assumed about a third, ~100M. Year-one target (SOM): 10,000 active users through gyms and physio clinics in Hindi-speaking tier-2 cities (see go-to-market).</p>
+  </div>
+  <div class="foot"><span>Lean Log · Market</span><span>8</span></div>
+</section>
+
+<!-- 9. Dependencies -->
+<section class="slide">
+  <div class="kicker">Third-party dependencies</div>
+  <h1>What we rely on, what it costs, what if it fails</h1>
+  <div class="body" style="margin-top: 22px">
+    <table class="tight">
+      <tr><th style="width: 19%">Dependency</th><th style="width: 22%">Used for</th><th style="width: 15%">Cost today</th><th style="width: 22%">Risk</th><th>Mitigation</th></tr>
+      <tr><td><strong>Web Speech API</strong> (Chrome uses Google's speech service; Safari uses Apple's)</td><td>Speech-to-text, en-IN and hi-IN</td><td><span class="tag ok">Free, no key</span></td><td>Needs internet in Chrome; no SLA or published quota; quality varies by phone; not in Firefox</td><td>Manual typing always works; parser is engine-independent, so we can swap to Bhashini, a paid cloud API, or on-device Whisper/Vosk</td></tr>
+      <tr><td><strong>speechSynthesis</strong> (phone's built-in voices)</td><td>Spoken answers and prompts</td><td><span class="tag ok">Free, on-device</span></td><td>Hindi voice missing on some phones</td><td>Falls back to en-IN; replies can be turned off; logged sets use vibration, not speech</td></tr>
+      <tr><td><strong>Netlify</strong> (static hosting)</td><td>Serving the PWA</td><td><span class="tag ok">Free tier</span></td><td>Bandwidth limits; outage</td><td>App is ~580 KB and cached offline after first load; Docker image runs on any host</td></tr>
+      <tr><td><strong>Open-source libraries</strong>: React, Dexie, Vite, Workbox, Tailwind</td><td>UI, on-phone database, offline caching</td><td><span class="tag ok">Free (MIT)</span></td><td>Breaking upgrades</td><td>Versions pinned; 78 tests guard behaviour</td></tr>
+      <tr><td><strong>Browser storage</strong> (IndexedDB)</td><td>All user data</td><td><span class="tag ok">Free</span></td><td>Browser may clear data; no cross-device sync</td><td>"Protect" asks for persistent storage; one-tap JSON backup; optional cloud backup on roadmap</td></tr>
+    </table>
+    <p class="note">No LLM and no paid API is used today. Wispr Flow-style dictation or a hosted Indic speech model can be plugged in behind the same parser if accuracy needs it.</p>
+  </div>
+  <div class="foot"><span>Lean Log · Dependencies</span><span>9</span></div>
+</section>
+
+<!-- 10. Cost -->
+<section class="slide">
+  <div class="kicker">Unit cost</div>
+  <h1>Near-zero cost per user today, <span class="a">and a known ceiling if we switch to paid speech</span></h1>
+  <div class="body grid2">
+    <div class="card">
+      <h3>Today</h3>
+      <ul class="clean">
+        <li>Speech, storage and compute all happen in the user's browser.</li>
+        <li>Hosting is static files on a free tier: no servers, no database, no API bills.</li>
+        <li>Marginal cost per extra user: effectively ₹0.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>If we move to a paid speech API</h3>
+      <ul class="clean">
+        <li>A workout is about 20 commands of 3 seconds each: roughly 1 minute of audio per day.</li>
+        <li>Cloud speech-to-text is priced around US$0.016–0.024 per minute, so about 30 minutes a month costs roughly US$0.50–0.70 per active user.</li>
+        <li>Options to keep it near zero: Bhashini (Government of India's free Indic language platform) or an on-device model, which also removes the internet requirement.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Cost</span><span>10</span></div>
+</section>
+
+<!-- 11. GTM -->
+<section class="slide">
+  <div class="kicker">Go-to-market</div>
+  <h1>Start where people already exercise together</h1>
+  <div class="body grid3" style="flex: 0 0 auto">
+    <div class="card">
+      <span class="tag ok">Months 0–3</span>
+      <h3 style="margin-top: 14px">Gyms in tier-2 cities</h3>
+      <p>Grow from the pilot group through gym owners and trainers: one QR code at the reception installs the app. Next: a trainer view of members' streaks. Word of mouth through WhatsApp links, since there is no app store step.</p>
+    </div>
+    <div class="card">
+      <span class="tag warn">Months 3–9</span>
+      <h3 style="margin-top: 14px">Physiotherapy clinics</h3>
+      <p>Add physio exercise plans and a "share with my physio" weekly summary. Pilot with 10–20 clinics: the physio sets the plan, the patient logs by voice at home in Hindi, the clinic sees adherence.</p>
+    </div>
+    <div class="card">
+      <span class="tag warn">Months 9–18</span>
+      <h3 style="margin-top: 14px">Doctors and wellness programmes</h3>
+      <p>Add BP and sugar logging by voice. Partner with diabetes clinics, corporate wellness and community health programmes that need home exercise records in Indian languages.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 22px">
+    <p><strong style="color: var(--fg)">Channels:</strong> gym and clinic QR codes, WhatsApp sharing, Hindi fitness creators on YouTube and Instagram, and the app's streak cards, which users screenshot and post. <strong style="color: var(--fg)">Year-one goal:</strong> 10,000 weekly active users, 50 partner gyms, 20 partner clinics.</p>
+  </div>
+  <div class="foot"><span>Lean Log · Go-to-market</span><span>11</span></div>
+</section>
+
+<!-- 12. Business model -->
+<section class="slide">
+  <div class="kicker">Business model</div>
+  <h1>Free for individuals, <span class="a">paid for the people who supervise them</span></h1>
+  <div class="body grid3">
+    <div class="card"><h3>Free forever</h3><p>Voice logging, history, charts, streaks and offline use for every individual. Adoption first; no ads and no selling of health data.</p></div>
+    <div class="card"><h3>Coach and clinic plan</h3><p>A small monthly fee per gym or clinic for a dashboard of their members' or patients' adherence, custom exercise plans and weekly summaries.</p></div>
+    <div class="card"><h3>Programmes</h3><p>Per-seat pricing for corporate wellness and NGO or community health programmes that need verifiable home exercise logs.</p></div>
+  </div>
+  <div class="foot"><span>Lean Log · Business model</span><span>12</span></div>
+</section>
+
+<!-- 13. Roadmap -->
+<section class="slide">
+  <div class="kicker">Roadmap</div>
+  <h1>Next steps</h1>
+  <div class="body grid2">
+    <div class="card">
+      <h3>Product</h3>
+      <ul class="clean">
+        <li>BP, sugar and medicine logging by voice: "sugar 140", "BP 130 by 85".</li>
+        <li>Physio plans with a weekly "share with physio" summary (WhatsApp/PDF).</li>
+        <li>More Indian languages: Marathi, Bengali, Tamil, Telugu using the browser's mr-IN, bn-IN, ta-IN and te-IN speech locales and Indian-language number words in the parser.</li>
+        <li>Earbud tap-to-talk so the phone can stay in the bag.</li>
+        <li>Custom split builder and optional backup to the user's own Google Drive.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Voice accuracy</h3>
+      <ul class="clean">
+        <li>Collect (on-device, opt-in) the phrases that needed a retry and add them to the synonym list, as done for "quote down" → pushdown.</li>
+        <li>Offline speech with an on-device model for no-network gyms and villages.</li>
+        <li>Evaluate Wispr Flow and Indic speech models behind the same parser and keep whichever is most accurate for Hinglish.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Lean Log · Roadmap</span><span>13</span></div>
+</section>
+
+<!-- 14. Close -->
+<section class="slide title-slide">
+  <div class="kicker">Summary</div>
+  <div style="margin-top: 0.5in">
+    <h1 style="font-size: 72px">Say it. <span class="a">Logged.</span></h1>
+    <ul class="clean" style="margin-top: 34px; font-size: 26px; color: var(--muted); max-width: 13in">
+      <li>Problem: people told to exercise and track can't keep a record in English forms with busy hands.</li>
+      <li>Solution: a voice-first, offline logbook that understands Hindi, English and Hinglish.</li>
+      <li>Proof: live, used daily, 78 tests, runs with one docker command and no keys.</li>
+      <li>Dependencies: free browser speech today, with clear paid and on-device fallbacks.</li>
+      <li>Go-to-market: gyms first, then physio clinics and lifestyle-disease programmes.</li>
+    </ul>
+  </div>
+  <div style="margin-top: auto">
+    <span class="pill">healthx-fy99.netlify.app</span>
+    <span class="pill" style="background: var(--raised); color: var(--fg)">github.com/Drxquantam/LeanLog</span>
+  </div>
+  <div class="foot"><span>Dhruv Rai · Lean Log</span><span>14</span></div>
+</section>
+
+<script>
+  // deck.html#9 shows only slide 9 (for previews); printing shows all.
+  const n = Number(location.hash.slice(1));
+  if (n) document.querySelectorAll('.slide').forEach((s, i) => { if (i !== n - 1) s.style.display = 'none'; });
+</script>
+</body>
+</html>

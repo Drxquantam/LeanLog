@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { LogDay } from '../lib/types';
 import { useStore } from '../lib/store';
-import { allExercises, exerciseName, getExercise, isTimed } from '../lib/program';
-import { bestE1RM, fmtInt, fmtKg, fmtSet, movingAverage, paceOf, topSet, volume, weeklyRate, isLogged, type Pace } from '../lib/calc';
+import { allExercises, exerciseName, fmtSetFor, getExercise, isCardio, isTimed } from '../lib/program';
+import { bestE1RM, fmtInt, fmtKg, movingAverage, paceOf, topSet, volume, weeklyRate, isLogged, type Pace } from '../lib/calc';
 import { isWorkoutDay, perWeek, sessionsFor } from '../lib/logs';
 import { addDays, fmtDayMonth, fmtShort } from '../lib/date';
 import { href } from '../lib/router';
@@ -63,12 +63,25 @@ function Strength({ today }: { today: string }) {
   }, [logs]);
   const withData = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter((id) => getExercise(id));
   const without = allExercises().map((e) => e.id).filter((id) => !counts.has(id));
-  const [exId, setExId] = useState<string>(() => (counts.has('flat-db-press') ? 'flat-db-press' : withData[0] ?? 'flat-db-press'));
+  const [exId, setExId] = useState<string>(() => {
+    // Voice ("show bench press progress") leaves the lift to open here.
+    try {
+      const asked = sessionStorage.getItem('leanlog.progressLift');
+      if (asked) {
+        sessionStorage.removeItem('leanlog.progressLift');
+        if (getExercise(asked)) return asked;
+      }
+    } catch { /* ignore */ }
+    return counts.has('flat-db-press') ? 'flat-db-press' : withData[0] ?? 'flat-db-press';
+  });
   const [metric, setMetric] = useState<Metric>('e1rm');
   const timed = isTimed(exId);
+  const cardio = isCardio(exId);
+  const [cMetric, setCMetric] = useState<'min' | 'km'>('min');
 
   const sessions = useMemo(() => sessionsFor(logs, exId), [logs, exId]);
   const points = sessions.map((s) => {
+    if (cardio) return { date: s.date, y: s.sets.reduce((a, x) => a + (cMetric === 'km' ? x.d ?? 0 : x.r ?? 0), 0), sets: s.sets };
     if (timed) return { date: s.date, y: Math.max(...s.sets.map((x) => x.r ?? 0)), sets: s.sets };
     const y = metric === 'top' ? topSet(s.sets)?.w ?? 0 : metric === 'e1rm' ? bestE1RM(s.sets) : volume(s.sets);
     return { date: s.date, y, sets: s.sets };
@@ -80,19 +93,19 @@ function Strength({ today }: { today: string }) {
     const prev = points[i - 1];
     const delta = prev ? pt.y - prev.y : 0;
     return [
-      pt.sets.map((x) => fmtSet(x, timed)).join(', '),
-      `${pt.sets.length} sets${!timed ? ` · ${fmtInt(volume(pt.sets))} kg volume` : ''}`,
-      ...(prev ? [Math.abs(delta) < 0.05 ? 'Same as last time' : `${delta > 0 ? '+' : '−'}${fmt(Math.abs(delta))} ${metric === 'volume' && !timed ? 'kg' : unit} vs last time`] : ['First session']),
+      pt.sets.map((x) => fmtSetFor(exId, x)).join(', '),
+      cardio ? `${pt.sets.length} ${pt.sets.length === 1 ? 'session' : 'sessions'}` : `${pt.sets.length} sets${!timed ? ` · ${fmtInt(volume(pt.sets))} kg volume` : ''}`,
+      ...(prev ? [Math.abs(delta) < 0.05 ? 'Same as last time' : `${delta > 0 ? '+' : '−'}${fmt(Math.abs(delta))} ${metric === 'volume' && !timed && !cardio ? 'kg' : unit} vs last time`] : ['First session']),
     ];
   };
 
-  const unit = timed ? 's' : 'kg';
-  const fmt = (n: number) => (metric === 'volume' && !timed ? fmtInt(n) : fmtKg(Math.round(n * 10) / 10));
+  const unit = cardio ? (cMetric === 'km' ? 'km' : 'min') : timed ? 's' : 'kg';
+  const fmt = (n: number) => (metric === 'volume' && !timed && !cardio ? fmtInt(n) : fmtKg(Math.round(n * 10) / 10));
   const best = series.length ? Math.max(...series.map((p) => p.y)) : 0;
   const firstV = series[0]?.y ?? 0;
   const lastV = series[series.length - 1]?.y ?? 0;
   const change = lastV - firstV;
-  const metricName = timed ? 'Longest hold' : metric === 'top' ? 'Top set weight' : metric === 'e1rm' ? 'Estimated 1RM' : 'Session volume';
+  const metricName = cardio ? (cMetric === 'km' ? 'Distance' : 'Time') : timed ? 'Longest hold' : metric === 'top' ? 'Top set weight' : metric === 'e1rm' ? 'Estimated 1RM' : 'Session volume';
 
   const weeks = perWeek(logs, today, 8, isWorkoutDay);
 
@@ -113,7 +126,12 @@ function Strength({ today }: { today: string }) {
           </select>
           <Icon name="chevronDown" size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
         </label>
-        {!timed && (
+        {cardio && (
+          <div className="mt-2">
+            <Segmented<'min' | 'km'> label="Cardio metric" value={cMetric} onChange={setCMetric} options={[{ value: 'min', label: 'Minutes' }, { value: 'km', label: 'Distance (km)' }]} />
+          </div>
+        )}
+        {!timed && !cardio && (
           <div className="mt-2">
             <Segmented<Metric> label="Strength metric" value={metric} onChange={setMetric} options={[{ value: 'top', label: 'Top set' }, { value: 'e1rm', label: 'Est. 1RM' }, { value: 'volume', label: 'Volume' }]} />
           </div>

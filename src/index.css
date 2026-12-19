@@ -136,3 +136,7 @@
 .safe-top { padding-top: 0; } /* the top bar already clears the notch */
 .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + var(--dock-extra, 0px)); }
 .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--dock-extra, 0px) + 24px); }
+
+/* Horizontal strips that scroll by swipe (Wrapped cards, chips) without showing a scrollbar. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
