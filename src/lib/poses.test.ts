@@ -41,3 +41,29 @@ describe('exercise animations', () => {
     }
   });
 });
+
+describe('3D figure', () => {
+  it('maps every scene to 17 joints with real width, and finite props', async () => {
+    const { frame3D } = await import('./render3d');
+    for (const [k, s] of Object.entries(SCENES)) {
+      const f = frame3D(k, s, poseAt(s, s.dur * 0.3));
+      expect(f.J, k).toHaveLength(17);
+      for (const j of f.J) for (const n of j) expect(Number.isFinite(n), k).toBe(true);
+      expect(f.caps.length, k).toBeLessThanOrEqual(8);
+      expect(f.cyls.length, k).toBeLessThanOrEqual(8);
+    }
+    const curl = frame3D('curl', SCENES.curl!, SCENES.curl!.frames[0]!);
+    // Shoulders sit apart, so overhead arms go beside the head, not through it.
+    expect(Math.abs(curl.J[3]![2] - curl.J[6]![2])).toBeGreaterThan(12);
+  });
+});
+
+describe('3D figure and equipment', () => {
+  it('no body part passes through a bench, seat or bar in any exercise', async () => {
+    const { kitOverlap } = await import('./render3d');
+    for (const [k, s] of Object.entries(SCENES)) {
+      const o = kitOverlap(k, s);
+      expect(o.depth, `${k}: ${o.part} sinks ${o.depth.toFixed(1)} into the equipment`).toBeLessThan(0.8);
+    }
+  });
+});

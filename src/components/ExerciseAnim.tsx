@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getExercise } from '../lib/program';
 import { muscleOf } from '../lib/muscles';
 import { GROUND, SCENES, bones, poseAt, sceneKeyFor, segmentsOf, type Bones, type Prop, type Scene, type V } from '../lib/poses';
+import { draw3D, has3D, spinZoom, stillPose, stillURL, type Lit } from '../lib/render3d';
 
 /* One shared clock for every figure on screen, paused when the tab is hidden. */
 type Sub = (t: number) => void;
@@ -19,40 +20,187 @@ const subscribe = (s: Sub) => {
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Animated figure showing how an exercise is done, with the working body parts tinted. */
-export function ExerciseAnim({ exerciseId, className = '', label = true, still = false }: { exerciseId: string; className?: string; label?: boolean; still?: boolean }) {
+const toLit = (seg: Set<string>): Lit => ({ torso: seg.has('torso'), shoulder: seg.has('shoulder'), upper: seg.has('upper'), fore: seg.has('fore'), thigh: seg.has('thigh'), shin: seg.has('shin') });
+
+/**
+ * How an exercise is done, with the working body parts glowing. 3D clay figure where WebGL works
+ * (live in the exercise sheet, a rendered still on cards and lists), the flat SVG figure otherwise.
+ */
+export function ExerciseAnim({ exerciseId, className = '', label = true, live = false }: { exerciseId: string; className?: string; label?: boolean; live?: boolean }) {
   const ex = getExercise(exerciseId);
   const m = muscleOf(exerciseId);
   const key = sceneKeyFor(exerciseId, ex?.name ?? exerciseId, ex?.muscle);
-  const scene = SCENES[key] ?? SCENES.idle!;
-  const lit = useMemo(() => segmentsOf(m.primary), [m.primary]);
-  const ref = useRef<SVGSVGElement>(null);
-  const [t, setT] = useState(scene.dur * 0.35);
-  const [visible, setVisible] = useState(false);
+  const seg = useMemo(() => segmentsOf(m.primary), [m.primary]);
+  const lit3 = useMemo(() => toLit(seg), [seg]);
+  const name = ex?.name ?? 'this exercise';
+  const aria = label ? { role: 'img' as const, 'aria-label': `How to do ${name}` } : { 'aria-hidden': true as const };
+  const [ok3d] = useState(() => has3D());
+  if (!ok3d) return <FlatAnim exerciseId={exerciseId} sceneKey={key} lit={seg} className={className} aria={aria} still={!live} />;
+  return live ? <Live3D sceneKey={key} lit={lit3} className={className} aria={aria} /> : <Still3D id={exerciseId} sceneKey={key} lit={lit3} className={className} aria={aria} />;
+}
 
+type Aria = { role: 'img'; 'aria-label': string } | { 'aria-hidden': true };
+
+function useVisible<T extends Element>(ref: React.RefObject<T | null>, margin = '120px') {
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
-    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting), { rootMargin: '40px' });
+    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting), { rootMargin: margin });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [ref, margin]);
+  return visible;
+}
 
+function Still3D({ id, sceneKey, lit, className, aria }: { id: string; sceneKey: string; lit: Lit; className: string; aria: Aria }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const visible = useVisible(ref);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    // 2x the slot for crisp edges on phone screens; the list renders one per frame.
+    const px = Math.min(256, Math.round((ref.current?.clientWidth || 60) * Math.min(2.5, window.devicePixelRatio || 1) * 1.15));
+    return stillURL(id, sceneKey, lit, px, setUrl);
+  }, [visible, id, sceneKey, lit]);
+  return (
+    <span ref={ref} className={`block ${className}`} {...aria}>
+      {url && <img src={url} alt="" className="h-full w-full object-contain" draggable={false} />}
+    </span>
+  );
+}
+
+/**
+ * Live view. Raymarching every frame is too heavy for cheap phones, so the movement is rendered once
+ * into a strip of frames (a few per animation frame, coarse-to-fine so it plays right away) and then
+ * played back with cross-fades. Pingpong moves bake only the way up and play it back in reverse.
+ */
+function Live3D({ sceneKey, lit, className, aria }: { sceneKey: string; lit: Lit; className: string; aria: Aria }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const visible = useVisible(ref, '0px');
+  const frames = useRef<{ key: string; list: (HTMLCanvasElement | null)[] } | null>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const scene = SCENES[sceneKey] ?? SCENES.idle!;
+    const px = Math.round(Math.min(360, (cv.clientWidth || 300) * Math.min(2, window.devicePixelRatio || 1)));
+    if (cv.width !== px) { cv.width = px; cv.height = px; }
+    const loop = scene.mode === 'loop';
+    const N = loop ? 36 : 28;
+    if (frames.current?.key !== sceneKey + px) frames.current = { key: sceneKey + px, list: Array.from({ length: N }, () => null) };
+    const list = frames.current.list;
+    const poseOf = (i: number) => poseAt(scene, loop ? (scene.dur * i) / N : (scene.dur / 2) * (i / (N - 1)));
+    // Coarse-to-fine bake order: 0, N/2, N/4, 3N/4, …
+    const order: number[] = [];
+    for (let step = 1 << Math.ceil(Math.log2(N)); step >= 1; step >>= 1) for (let i = 0; i < N; i += step) if (!order.includes(i)) order.push(i);
+    const g = cv.getContext('2d');
+    if (!g) return;
+    const still = stillPose(sceneKey);
+    if (!list.some(Boolean)) draw3D(cv, sceneKey, still, lit, 0);
+    if (reduced()) { draw3D(cv, sceneKey, still, lit, 0); return; }
+    if (!visible) return;
+
+    let next = 0;
+    const nearest = (i: number) => {
+      for (let d = 0; d < N; d++) {
+        const a = list[(i + d) % N], b = list[(i - d + N) % N];
+        if (a) return a;
+        if (b) return b;
+      }
+      return null;
+    };
+    // Drag to spin: while the figure is turned it's drawn live at lower resolution, then it eases
+    // back to the usual angle and the smooth baked playback takes over again.
+    const spin = { yaw: 0, drag: false, x: 0, vel: 0, lowScale: 0.55 };
+    const TAU = Math.PI * 2;
+    const home = () => Math.round(spin.yaw / TAU) * TAU;
+    const maxZoom = spinZoom(sceneKey);
+    const low = document.createElement('canvas');
+    const down = (e: PointerEvent) => { spin.drag = true; spin.x = e.clientX; spin.vel = 0; cv.setPointerCapture?.(e.pointerId); };
+    const move = (e: PointerEvent) => {
+      if (!spin.drag) return;
+      const d = ((e.clientX - spin.x) / Math.max(1, cv.clientWidth)) * TAU * 0.8;
+      spin.x = e.clientX;
+      spin.yaw -= d;
+      spin.vel = -d;
+    };
+    const up = () => { spin.drag = false; };
+    cv.addEventListener('pointerdown', down);
+    cv.addEventListener('pointermove', move);
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    const unsub = subscribe((now) => {
+      if (!spin.drag) {
+        // A little momentum, then glide home.
+        spin.yaw += spin.vel;
+        spin.vel *= 0.86;
+        if (Math.abs(spin.vel) < 0.004) { spin.vel = 0; spin.yaw += (home() - spin.yaw) * 0.12; }
+      }
+      const off = Math.abs(spin.yaw - home());
+      if (spin.drag || spin.vel !== 0 || off > 0.004) {
+        const lp = Math.round(px * spin.lowScale);
+        if (low.width !== lp) { low.width = lp; low.height = lp; }
+        const zoom = 1 + (maxZoom - 1) * Math.min(1, Math.abs(Math.sin(Math.min(Math.PI / 2, off))) * 1.6);
+        const t0 = performance.now();
+        draw3D(low, sceneKey, poseAt(scene, now), lit, spin.yaw, zoom);
+        // Keep live frames under ~30 ms on slow phones.
+        if (performance.now() - t0 > 30 && spin.lowScale > 0.42) spin.lowScale -= 0.04;
+        g.clearRect(0, 0, px, px);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(low, 0, 0, px, px);
+        return;
+      }
+      spin.yaw = 0;
+      // Bake within a small time budget per frame.
+      const t0 = performance.now();
+      while (next < order.length && performance.now() - t0 < 12) {
+        const i = order[next++]!;
+        if (list[i]) continue;
+        const f = document.createElement('canvas');
+        f.width = f.height = px;
+        if (draw3D(f, sceneKey, poseOf(i), lit, 0)) list[i] = f;
+      }
+      const ph = ((now / scene.dur) % 1 + 1) % 1;
+      const u = loop ? ph * N : (ph < 0.5 ? ph * 2 : (1 - ph) * 2) * (N - 1);
+      const i0 = Math.floor(u) % N, i1 = (i0 + 1) % N, k = u - Math.floor(u);
+      const a = list[i0] ?? nearest(i0);
+      if (!a) return;
+      const b = list[loop ? i1 : Math.min(N - 1, i0 + 1)];
+      g.clearRect(0, 0, px, px);
+      g.globalAlpha = 1;
+      g.drawImage(a, 0, 0);
+      if (b && b !== a && k > 0.02) { g.globalAlpha = k; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
+    });
+    return () => {
+      unsub();
+      cv.removeEventListener('pointerdown', down);
+      cv.removeEventListener('pointermove', move);
+      cv.removeEventListener('pointerup', up);
+      cv.removeEventListener('pointercancel', up);
+    };
+  }, [sceneKey, lit, visible]);
+  return <canvas ref={ref} className={`${className} cursor-grab touch-pan-y active:cursor-grabbing`} title="Drag to spin" {...aria} />;
+}
+
+/** The flat SVG figure, for browsers without WebGL. */
+function FlatAnim({ exerciseId, sceneKey, lit, className, aria, still }: { exerciseId: string; sceneKey: string; lit: Set<string>; className: string; aria: Aria; still: boolean }) {
+  const scene = SCENES[sceneKey] ?? SCENES.idle!;
+  const ref = useRef<SVGSVGElement>(null);
+  const visible = useVisible(ref, '40px');
+  const [t, setT] = useState(scene.dur * 0.35);
   useEffect(() => {
     if (still || !visible || reduced()) return;
-    // A little offset per exercise so a list of figures doesn't move in lockstep.
     const offset = (exerciseId.length * 0.37) % scene.dur;
     let last = 0;
     return subscribe((now) => {
-      if (now - last < 1 / 40) return; // ~40 fps is plenty and kinder to cheap phones
+      if (now - last < 1 / 40) return;
       last = now;
       setT(now + offset);
     });
   }, [still, visible, scene.dur, exerciseId]);
-
   const b = bones(poseAt(scene, t), scene.view);
   return (
-    <svg ref={ref} viewBox="0 0 100 100" className={className} role={label ? 'img' : undefined} aria-label={label ? `How to do ${ex?.name ?? 'this exercise'}` : undefined} aria-hidden={label ? undefined : true}>
+    <svg ref={ref} viewBox="0 0 100 100" className={className} {...aria}>
       <Figure b={b} scene={scene} lit={lit} />
     </svg>
   );

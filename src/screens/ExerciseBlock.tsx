@@ -91,13 +91,13 @@ function ExerciseBlockInner({ date, p, sets: stored, logs, baseline, onChange, o
           <h3 id={headId} className="text-[16.5px] font-semibold leading-snug">{name}</h3>
           <MuscleThumb exerciseId={p.exerciseId} onOpen={() => setBodyOpen(true)} />
           <p className="mt-0.5 text-[13px] text-muted leading-snug">{hint}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
           {pr && (
-            <button type="button" onClick={() => setSharing(true)} className="chip !border-accent/60 !bg-accent/10 !text-accent !h-7 !px-2.5 text-[12px] font-semibold hover:!bg-accent/20" aria-label={`New personal record on ${name}. Share PR card`}>
-              <Icon name="trophy" size={14} /> PR <Icon name="share" size={13} />
+            <button type="button" onClick={() => setSharing(true)} className="mt-1.5 chip !border-accent/60 !bg-accent/10 !text-accent !h-7 !px-2.5 text-[12px] font-semibold hover:!bg-accent/20" aria-label={`New personal record on ${name}. Share PR card`}>
+              <Icon name="trophy" size={14} /> New PR · Share <Icon name="share" size={13} />
             </button>
           )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
           <span className="chip !h-6 !px-2 text-[12px]" aria-label={`Target ${p.sets} sets of ${p.target}`}>
             {p.sets} × {p.target}
           </span>

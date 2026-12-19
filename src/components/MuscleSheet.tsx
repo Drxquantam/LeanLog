@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 import { BodyMap, BodyFigure, bestView } from './BodyMap';
 import { Sheet } from './ui';
 import { ExerciseAnim } from './ExerciseAnim';
+import { has3D } from '../lib/render3d';
 
 /** Small figure beside an exercise name: the main muscle lit up. Tap for the full view. */
 export function MuscleThumb({ exerciseId, onOpen }: { exerciseId: string; onOpen: () => void }) {
@@ -40,8 +41,8 @@ export function MuscleSheet({ exerciseId, onClose }: { exerciseId: string | null
   return (
     <Sheet open onClose={onClose} title={ex?.name ?? 'Exercise'}>
       <div className="mb-4 rounded-3xl bg-raised/60 p-2">
-        <ExerciseAnim exerciseId={exerciseId} className="mx-auto h-56 w-56" />
-        <p className="pb-1 text-center text-[12px] text-faint">Glowing parts are the muscles doing the work</p>
+        <ExerciseAnim exerciseId={exerciseId} className="mx-auto block aspect-square w-full max-w-[300px]" live />
+        <p className="pb-1 text-center text-[12px] text-faint">{has3D() ? 'Drag to spin · glowing parts are the muscles doing the work' : 'Glowing parts are the muscles doing the work'}</p>
       </div>
       <p className="text-[15px] font-semibold text-accent">{m.target || 'Muscle not set'}</p>
       {m.primary.length > 0 && (

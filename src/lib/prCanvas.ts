@@ -4,6 +4,7 @@ import { fmtShort } from './date';
 import { muscleOf, MUSCLE_NAME } from './muscles';
 import { SCENES, bones, sceneKeyFor, segmentsOf, type Bones, type Scene, type V } from './poses';
 import { prGain, type PRInfo } from './pr';
+import { stillCanvas } from './render3d';
 import { BODYF, CHALK, DIM, FAINT, GOLD, H, INK, SITE, W, font, hazard, rng, roundRect, text, wrap } from './wrappedCanvas';
 
 export interface PRCardData {
@@ -132,7 +133,10 @@ export function drawPR(c: CanvasRenderingContext2D, d: PRCardData) {
   const scene = SCENES[key] ?? SCENES.idle!;
   const pose = scene.frames[scene.mode === 'loop' ? 0 : scene.frames.length - 1]!;
   const m = muscleOf(d.exerciseId);
-  figure(c, scene, bones(pose, scene.view), segmentsOf(m.primary), (W - 660) / 2, 170, 660);
+  const seg = segmentsOf(m.primary);
+  const solid = stillCanvas(key, { torso: seg.has('torso'), shoulder: seg.has('shoulder'), upper: seg.has('upper'), fore: seg.has('fore'), thigh: seg.has('thigh'), shin: seg.has('shin') }, 720);
+  if (solid) c.drawImage(solid, (W - 720) / 2, 150, 720, 720);
+  else figure(c, scene, bones(pose, scene.view), seg, (W - 660) / 2, 170, 660);
 
   text(c, 'NEW PERSONAL RECORD', W / 2, 930, { size: 54, spacing: 8, color: GOLD, align: 'center' });
   font(c, 92, 700);

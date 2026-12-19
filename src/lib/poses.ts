@@ -157,13 +157,37 @@ const floor = (x: number): Limb => ({ to: [x, GROUND], bend: 1 });
 // Seat at hip height 74 (thigh forward, shin down to the floor).
 const SEAT_Y = 76;
 const seated = (o: Partial<Pose>): Pose => ({ x: 44, y: SEAT_Y, t: 0, aN: [4, 4], lN: { to: [64, GROUND], bend: 1 }, ...o });
-const SEAT = 'M30 79 h30 v3 h-30 z M42 82 v14 M50 82 v14';
-const BACKREST = 'M34 79 L34 44 h3 L37 79 z';
-const FLAT_BENCH = 'M16 74 h56 v3.5 h-56 z M24 77.5 v18.5 M64 77.5 v18.5';
-const INCLINE_BENCH = 'M38 78 L22 50 l3 -1.6 L41 76 z M38 78 h24 v3 h-24 z M44 81 v15 M58 81 v15';
+/* Benches and seats are placed from the body, so nothing passes through it in 3D:
+ * a seat top sits just under the pelvis, a backrest just behind the back at the same lean. */
+const PELVIS = 4.9; // pelvis depth below the hip joint
+const BACK = 5.0; // back surface behind the spine
+const f1 = (n: number) => Math.round(n * 10) / 10;
+/** Seat under a hip at (x, y): top at the pelvis, from a bit behind the hip to a bit in front. */
+function seatAt(x: number, y: number, back = 8, front = 6): string {
+  const top = f1(y + PELVIS);
+  return `M${f1(x - back)} ${top} h${back + front} v3 h${-(back + front)} z M${f1(x - back + 3)} ${f1(top + 3)} v${f1(GROUND - top - 3)} M${f1(x + front - 3)} ${f1(top + 3)} v${f1(GROUND - top - 3)}`;
+}
+/** Backrest behind a torso leaning at `t` degrees (− = back) from a hip at (x, y). */
+function backrestAt(x: number, y: number, t: number, len = 31): string {
+  const a = (t * Math.PI) / 180;
+  const up: V = [Math.sin(a), -Math.cos(a)];
+  const bk: V = [up[1], -up[0]];
+  const pt = (u: number, b: number): string => `${f1(x + up[0] * u + bk[0] * b)} ${f1(y + up[1] * u + bk[1] * b)}`;
+  return `M${pt(1, BACK)} L${pt(len, BACK)} L${pt(len, BACK + 2.8)} L${pt(1, BACK + 2.8)} z`;
+}
+/** A bench under a body lying flat on its back (t = −90) with the hip at (x, y), head toward −x. */
+function benchUnder(x: number, y: number, headRoom = 40, legRoom = 3): string {
+  const top = f1(y + BACK);
+  const x0 = f1(x - headRoom), w = headRoom + legRoom;
+  return `M${x0} ${top} h${w} v3.5 h${-w} z M${f1(x0 + 5)} ${f1(top + 3.5)} v${f1(GROUND - top - 3.5)} M${f1(x0 + w - 5)} ${f1(top + 3.5)} v${f1(GROUND - top - 3.5)}`;
+}
+const SEAT = seatAt(44, 76);
+const BACKREST = backrestAt(44, 76, 0, 33);
+const FLAT_BENCH = benchUnder(60, 71);
 const PULLUP_BAR = 'M18 6 h64 v2.4 h-64 z';
 const DIP_BARS = 'M36 56 h28 v2.4 h-28 z M38 58.4 v37.6 M62 58.4 v37.6';
-const PRONE_BENCH = 'M10 74 h60 v3.5 h-60 z M18 77.5 v18.5 M60 77.5 v18.5';
+// Lying face down: the chest is the low side.
+const PRONE_BENCH = 'M28 76 h50 v3.5 h-50 z M34 79.5 v16.5 M72 79.5 v16.5';
 
 export const SCENES: Record<string, Scene> = {
   idle: { view: 'side', dur: 4, frames: [st({ aN: [4, 4] }), st({ y: STAND.y - 0.6, aN: [6, 8] })] },
@@ -171,7 +195,7 @@ export const SCENES: Record<string, Scene> = {
   curl: { view: 'side', dur: 2.4, prop: 'db', frames: [st({ aN: [6, 10] }), st({ aN: [10, 155] })] },
   'curl-bar': { view: 'side', dur: 2.4, prop: 'bar', frames: [st({ aN: [6, 10] }), st({ aN: [10, 155] })] },
   'curl-incline': {
-    view: 'side', dur: 2.6, prop: 'db', scenery: [INCLINE_BENCH],
+    view: 'side', dur: 2.6, prop: 'db', scenery: [backrestAt(44, 75, -35), seatAt(44, 75)],
     frames: [seated({ x: 44, y: 75, t: -35, aN: [-12, -10] }), seated({ x: 44, y: 75, t: -35, aN: [-12, 130] })],
   },
   'curl-cable': { view: 'side', dur: 2.4, prop: 'bar', cable: [62, GROUND - 2], frames: [st({ aN: [6, 14] }), st({ aN: [10, 155] })] },
@@ -183,7 +207,7 @@ export const SCENES: Record<string, Scene> = {
   'overhead-ext': { view: 'side', dur: 2.6, prop: 'db', frames: [st({ aN: [178, -30] }), st({ aN: [178, 178] })] },
   'skull-crusher': {
     view: 'side', dur: 2.6, prop: 'bar', scenery: [FLAT_BENCH],
-    frames: [{ x: 60, y: 72, t: -90, aN: [195, -70], lN: { to: [80, GROUND], bend: 1 } }, { x: 60, y: 72, t: -90, aN: [180, 180], lN: { to: [80, GROUND], bend: 1 } }],
+    frames: [{ x: 60, y: 71, t: -90, aN: [195, -70], lN: { to: [80, GROUND], bend: 1 } }, { x: 60, y: 71, t: -90, aN: [180, 180], lN: { to: [80, GROUND], bend: 1 } }],
   },
   dips: {
     view: 'side', dur: 2.4, scenery: [DIP_BARS],
@@ -201,14 +225,14 @@ export const SCENES: Record<string, Scene> = {
     ],
   },
   'press-incline': {
-    view: 'side', dur: 2.4, prop: 'db', scenery: [INCLINE_BENCH],
+    view: 'side', dur: 2.4, prop: 'db', scenery: [backrestAt(44, 75, -58), seatAt(44, 75)],
     frames: [seated({ x: 44, y: 75, t: -58, aN: [24, 172] }), seated({ x: 44, y: 75, t: -58, aN: [160, 162] })],
   },
   fly: {
     view: 'side', dur: 2.8, prop: 'db', scenery: [FLAT_BENCH],
     frames: [
-      { x: 60, y: 71, t: -90, aN: [70, 92], aF: [-70, -92], lN: { to: [80, GROUND], bend: 1 } },
-      { x: 60, y: 71, t: -90, aN: [178, 180], aF: [182, 180], lN: { to: [80, GROUND], bend: 1 } },
+      { x: 60, y: 71, t: -90, aN: [70, 92], lN: { to: [80, GROUND], bend: 1 } },
+      { x: 60, y: 71, t: -90, aN: [178, 180], lN: { to: [80, GROUND], bend: 1 } },
     ],
   },
   'cable-fly': {
@@ -242,7 +266,7 @@ export const SCENES: Record<string, Scene> = {
     view: 'front', dur: 2.6, prop: null, scenery: [PULLUP_BAR],
     frames: [
       { x: 50, y: 66, t: 0, aN: { to: [62, 7], bend: -1 }, lN: [4, -8] },
-      { x: 50, y: 48, t: 0, aN: { to: [62, 7], bend: -1 }, lN: [6, -14] },
+      { x: 50, y: 54, t: 0, aN: { to: [62, 7], bend: -1 }, lN: [6, -14] },
     ],
   },
   'dead-hang': {
@@ -250,7 +274,7 @@ export const SCENES: Record<string, Scene> = {
     frames: [{ x: 49, y: 66, t: -2, aN: { to: [60, 7], bend: -1 }, lN: [2, 0] }, { x: 51, y: 66, t: 2, aN: { to: [60, 7], bend: -1 }, lN: [4, 2] }],
   },
   'cable-row': {
-    view: 'side', dur: 2.4, prop: 'bar', cable: [97, 80], scenery: ['M18 82 h40 v3 h-40 z'],
+    view: 'side', dur: 2.4, prop: 'bar', cable: [97, 80], scenery: [seatAt(34, 80, 14, 6)],
     frames: [
       { x: 34, y: 80, t: 14, aN: [94, 92], lN: { to: [66, 84], bend: 1 } },
       { x: 34, y: 80, t: -8, aN: [-50, 84], lN: { to: [66, 84], bend: 1 } },
@@ -277,7 +301,7 @@ export const SCENES: Record<string, Scene> = {
     frames: [st({ aN: [4, 4], lN: floor(52) }), { x: 40, y: 75, t: 34, aN: [92, 92], lN: floor(52) }],
   },
   'leg-press': {
-    view: 'side', dur: 2.6, scenery: ['M18 82 L44 82 L30 54 l-3 1.4 L40 79 L18 79 z', 'M66 30 l14 8 l-3 5 l-14 -8 z'],
+    view: 'side', dur: 2.6, scenery: [backrestAt(34, 77, -62), seatAt(34, 77, 6, 4), 'M66 30 l14 8 l-3 5 l-14 -8 z'],
     frames: [
       { x: 34, y: 77, t: -62, aN: [40, 60], lN: { to: [60, 46], bend: -1 } },
       { x: 34, y: 77, t: -62, aN: [40, 60], lN: { to: [70, 38], bend: -1 } },
@@ -291,14 +315,14 @@ export const SCENES: Record<string, Scene> = {
     ],
   },
   'split-squat': {
-    view: 'side', dur: 2.8, prop: 'db', scenery: ['M14 72 h18 v4 h-18 z M20 76 v20'],
+    view: 'side', dur: 2.8, prop: 'db', scenery: ['M4 75 h20 v4 h-20 z M10 79 v17'],
     frames: [
-      { x: 46, y: 58, t: 4, aN: [3, 3], lN: { to: [60, GROUND], bend: 1 }, lF: { to: [24, 71], bend: 1 } },
-      { x: 44, y: 72, t: 10, aN: [3, 3], lN: { to: [60, GROUND], bend: 1 }, lF: { to: [24, 71], bend: 1 } },
+      { x: 46, y: 58, t: 4, aN: [3, 3], lN: { to: [60, GROUND], bend: 1 }, lF: { to: [25, 73.5], bend: 1 } },
+      { x: 44, y: 72, t: 10, aN: [3, 3], lN: { to: [60, GROUND], bend: 1 }, lF: { to: [25, 73.5], bend: 1 } },
     ],
   },
   'leg-extension': {
-    view: 'side', dur: 2.4, scenery: [SEAT, BACKREST],
+    view: 'side', dur: 2.4, scenery: [SEAT, backrestAt(44, 76, -8, 33)],
     frames: [seated({ t: -8, aN: [10, 30], lN: [90, 8] }), seated({ t: -8, aN: [10, 30], lN: [90, 86] })],
   },
   'leg-curl': {
@@ -313,7 +337,7 @@ export const SCENES: Record<string, Scene> = {
     frames: [st({ aN: [4, 4], lN: floor(52) }), { x: 42, y: 61, t: 78, aN: [4, 4], lN: floor(52) }],
   },
   'hip-thrust': {
-    view: 'side', dur: 2.4, prop: 'bar', scenery: ['M10 64 h22 v4 h-22 z M16 68 v28'],
+    view: 'side', dur: 2.4, prop: 'bar', scenery: ['M0 74.5 h21 v4 h-21 z M8 78.5 v17.5'],
     frames: [
       { x: 46, y: 84, t: -58, aN: [60, 96], lN: { to: [66, GROUND], bend: 1 } },
       { x: 50, y: 70, t: -88, aN: [60, 96], lN: { to: [66, GROUND], bend: 1 } },
@@ -386,7 +410,7 @@ export const SCENES: Record<string, Scene> = {
     ],
   },
   cycle: {
-    view: 'side', dur: 1.2, mode: 'loop', hold: 0, scenery: ['M38 62 h12 v2.4 h-12 z M44 64 L52 84 M52 84 L70 62 M66 52 l6 0', 'M22 88 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M23.6 88 a6.4 6.4 0 1 0 12.8 0 a6.4 6.4 0 1 0 -12.8 0 M70 88 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M71.6 88 a6.4 6.4 0 1 0 12.8 0 a6.4 6.4 0 1 0 -12.8 0'],
+    view: 'side', dur: 1.2, mode: 'loop', hold: 0, scenery: ['M35 64.9 h11 v2.4 h-11 z M41 67.3 L52 84 M52 84 L70 62 M66 52 l6 0', 'M22 88 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M23.6 88 a6.4 6.4 0 1 0 12.8 0 a6.4 6.4 0 1 0 -12.8 0 M70 88 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M71.6 88 a6.4 6.4 0 1 0 12.8 0 a6.4 6.4 0 1 0 -12.8 0'],
     frames: [0, 90, 180, 270].map((a) => ({
       x: 44, y: 60, t: 40, aN: { to: [70, 53], bend: -1 } as Limb,
       lN: { to: [52 + 7 * Math.sin(rad(a)), 84 + 7 * Math.cos(rad(a))], bend: 1 } as Limb,
@@ -394,7 +418,7 @@ export const SCENES: Record<string, Scene> = {
     })),
   },
   rower: {
-    view: 'side', dur: 2.4, mode: 'loop', hold: 0.05, scenery: ['M12 86 h76 v2.4 h-76 z', 'M80 70 l6 0 l0 16 l-6 0 z'],
+    view: 'side', dur: 2.4, mode: 'loop', hold: 0.05, scenery: ['M12 87.2 h76 v2.4 h-76 z', 'M80 70 l6 0 l0 16 l-6 0 z'],
     frames: [
       { x: 44, y: 82, t: 30, aN: [92, 92], lN: { to: [72, 84], bend: 1 } },
       { x: 26, y: 82, t: -24, aN: [-40, 80], lN: { to: [72, 84], bend: 1 } },
